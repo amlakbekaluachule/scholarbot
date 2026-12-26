@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ScholarBot — Live Demo · Interactive Learning Universe</title>
+<meta name="description" content="ScholarBot live demo: course catalog, lesson player, local AI tutor, quiz mode, spaced-repetition flashcards, progress analytics and achievements — running entirely in your browser." />
+<link rel="stylesheet" href="style.css" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📚</text></svg>" />
+</head>
+<body>
+<canvas id="starfield" aria-hidden="true"></canvas>
+<div class="aurora" aria-hidden="true"></div>
+
+<header class="topbar">
+  <a class="brand" href="#" data-nav="universe">
+    <span class="brand-mark">📚</span>
+    <span class="brand-text">Scholar<em>Bot</em></span>
+    <span class="live-pill"><span class="live-dot"></span>LIVE DEMO</span>
+  </a>
+  <nav class="mainnav" aria-label="Demo sections">
+    <button data-nav="universe" class="nav-btn is-active">🌌 Universe</button>
+    <button data-nav="dashboard" class="nav-btn">📈 My Learning</button>
+    <button data-nav="flashcards" class="nav-btn">🃏 Flashcards <span id="dueBadge" class="badge" hidden>0</span></button>
+    <button data-nav="quiz" class="nav-btn">🎯 Quiz Arena</button>
+    <button data-nav="achievements" class="nav-btn">🏆 Achievements</button>
+  </nav>
+  <div class="top-actions">
+    <div class="xp-chip" title="Experience points and level">
+      <span id="xpLevel">Lv 1</span>
+      <span class="xp-bar"><span id="xpFill"></span></span>
+      <span id="xpText">0 XP</span>
+    </div>
+    <button id="apiSettingsBtn" class="ghost-btn" title="Connect to a deployed ScholarBot backend">⚙️ API</button>
+    <a class="ghost-btn" href="https://github.com/amlakbekaluachule/scholarbot" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+</header>
+
+<main id="app">
+  <!-- ============ UNIVERSE / CATALOG ============ -->
+  <section id="view-universe" class="view is-active">
+    <div class="hero">
+      <p class="eyebrow">Interactive learning universe · no sign-up · progress saved in your browser</p>
+      <h1>Learn anything.<br /><span class="grad">Ask the tutor. Keep the streak.</span></h1>
+      <p class="hero-sub">
+        Six courses, twenty-four lessons, a tutor that answers from the lesson itself,
+        spaced-repetition flashcards, a quiz arena, and analytics that track your mastery —
+        a working slice of ScholarBot, running entirely client-side.
+      </p>
+      <div class="hero-stats" id="heroStats"></div>
+      <div class="hero-cta">
+        <button class="primary-btn" id="continueBtn">▶ Continue learning</button>
+        <button class="ghost-btn big" data-nav="quiz">🎯 Enter Quiz Arena</button>
+      </div>
+    </div>
+
+    <div class="catalog-tools panel">
+      <label class="search-box">
+        <span>🔎</span>
+        <input id="searchInput" type="search" placeholder="Search courses, topics, lessons…" autocomplete="off" />
+      </label>
+      <div class="chip-row" id="categoryChips" role="group" aria-label="Filter by category"></div>
+      <label class="select-wrap">
+        Level
+        <select id="levelSelect">
+          <option value="">All levels</option>
+          <option>Beginner</option>
+          <option>Intermediate</option>
+          <option>Advanced</option>
+        </select>
+      </label>
+      <label class="select-wrap">
+        Sort
+        <select id="sortSelect">
+          <option value="popular">Most learners</option>
+          <option value="rating">Highest rated</option>
+          <option value="duration">Shortest first</option>
+          <option value="progress">My progress</option>
+        </select>
+      </label>
+      <label class="toggle-wrap">
+        <input type="checkbox" id="enrolledOnly" /> Enrolled only
+      </label>
+    </div>
+
+    <p id="apiStatus" class="api-status" hidden></p>
+    <div id="courseGrid" class="course-grid"></div>
+    <p id="emptyCatalog" class="empty" hidden>No courses match that search. Try clearing a filter.</p>
+  </section>
+
+  <!-- ============ COURSE DETAIL ============ -->
+  <section id="view-course" class="view">
+    <button class="ghost-btn" data-nav="universe">← Back to universe</button>
+    <div id="courseDetail"></div>
+  </section>
+
+  <!-- ============ LESSON PLAYER ============ -->
+  <section id="view-lesson" class="view">
+    <button class="ghost-btn" id="backToCourseBtn">← Back to course</button>
+    <div class="lesson-layout">
+      <article class="panel lesson-main">
+        <div id="lessonHead"></div>
+        <div class="progress-track"><span id="lessonProgressFill"></span></div>
+        <div id="lessonBody" class="lesson-body"></div>
+        <div class="lesson-actions">
+          <button class="ghost-btn" id="prevLessonBtn">← Previous</button>
+          <button class="primary-btn" id="completeLessonBtn">✓ Mark complete (+50 XP)</button>
+          <button class="ghost-btn" id="nextLessonBtn">Next →</button>
+        </div>
+        <div id="lessonTerms"></div>
+      </article>
+      <aside class="panel tutor-panel" aria-label="AI tutor">
+        <div class="tutor-head">
+          <span class="tutor-avatar">🤖</span>
+          <div>
+            <strong>ScholarBot Tutor</strong>
+            <small id="tutorMode">Local tutor — demo mode</small>
+          </div>
+          <span class="live-dot" title="Ready"></span>
+        </div>
+        <div class="quick-prompts">
+          <button data-prompt="Summarize this lesson">Summarize</button>
+          <button data-prompt="Quiz me on this lesson">Quiz me</button>
+          <button data-prompt="Give me an example from this lesson">Example</button>
+          <button data-prompt="What are the key points?">Key points</button>
+        </div>
+        <div id="chatLog" class="chat-log" aria-live="polite"></div>
+        <form id="chatForm" class="chat-form">
+          <input id="chatInput" type="text" placeholder="Ask about this lesson…" autocomplete="off" />
+          <button class="primary-btn" type="submit">Ask</button>
+        </form>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ============ DASHBOARD / ANALYTICS ============ -->
+  <section id="view-dashboard" class="view">
+    <h2 class="view-title">📈 My Learning</h2>
+    <div id="dashCards" class="dash-cards"></div>
+    <div class="dash-grid">
+      <div class="panel">
+        <h3>Mastery radar</h3>
+        <canvas id="radarChart" width="420" height="340"></canvas>
+        <p class="muted">Lesson completion by category. Finish lessons to grow the shape.</p>
+      </div>
+      <div class="panel">
+        <h3>Course progress</h3>
+        <div id="courseBars"></div>
+      </div>
+      <div class="panel">
+        <h3>Last 7 days activity</h3>
+        <canvas id="weekChart" width="420" height="220"></canvas>
+        <p class="muted">XP earned per day. Any learning action counts toward your streak.</p>
+      </div>
+      <div class="panel">
+        <h3>Keep going</h3>
+        <div id="nextUp"></div>
+        <button class="ghost-btn danger" id="resetDemoBtn">Reset demo progress</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ FLASHCARDS ============ -->
+  <section id="view-flashcards" class="view">
+    <h2 class="view-title">🃏 Flashcards <span class="muted">· spaced repetition</span></h2>
+    <p class="muted" id="flashSummary"></p>
+    <div class="flash-wrap">
+      <div id="flashCard" class="flash-card" tabindex="0" role="button" aria-label="Flashcard, activate to flip">
+        <div class="flash-inner">
+          <div class="flash-face flash-front">
+            <small id="flashCourse"></small>
+            <div id="flashTerm" class="flash-term"></div>
+            <small class="muted">Click / press Space to flip</small>
+          </div>
+          <div class="flash-face flash-back">
+            <small>Definition</small>
+            <div id="flashDef" class="flash-def"></div>
+          </div>
+        </div>
+      </div>
+      <div class="flash-actions">
+        <button class="ghost-btn" id="flashAgainBtn">↩ Still learning</button>
+        <button class="primary-btn" id="flashKnowBtn">✓ I know this (+10 XP)</button>
+        <button class="ghost-btn" id="flashSkipBtn">Skip →</button>
+      </div>
+      <label class="toggle-wrap center">
+        <input type="checkbox" id="flashDueOnly" checked /> Due cards only
+      </label>
+    </div>
+  </section>
+
+  <!-- ============ QUIZ ARENA ============ -->
+  <section id="view-quiz" class="view">
+    <h2 class="view-title">🎯 Quiz Arena</h2>
+    <div class="panel quiz-panel">
+      <div class="quiz-setup" id="quizSetup">
+        <p>Fill-in-the-blank questions generated from real lesson sentences.
+           Ten questions, instant scoring, XP for every correct answer.</p>
+        <label class="select-wrap">Course
+          <select id="quizCourseSelect"></select>
+        </label>
+        <button class="primary-btn big" id="startQuizBtn">Start quiz</button>
+        <p class="muted" id="quizBest"></p>
+      </div>
+      <div id="quizPlay" hidden>
+        <div class="quiz-meta">
+          <span id="quizProgressText"></span>
+          <span id="quizScoreText"></span>
+          <span id="quizStreakText"></span>
+        </div>
+        <div class="progress-track"><span id="quizProgressFill"></span></div>
+        <p class="muted" id="quizSource"></p>
+        <blockquote id="quizQuestion" class="quiz-question"></blockquote>
+        <div id="quizOptions" class="quiz-options"></div>
+        <p id="quizFeedback" aria-live="polite"></p>
+        <button class="primary-btn" id="quizNextBtn" hidden>Next question →</button>
+      </div>
+      <div id="quizResult" hidden></div>
+    </div>
+  </section>
+
+  <!-- ============ ACHIEVEMENTS ============ -->
+  <section id="view-achievements" class="view">
+    <h2 class="view-title">🏆 Achievements</h2>
+    <p class="muted" id="achSummary"></p>
+    <div id="achGrid" class="ach-grid"></div>
+  </section>
+</main>
+
+<footer class="footer">
+  <p>
+    ScholarBot live demo — static site in <code>docs/</code>, deployable via GitHub Pages.
+    Progress lives in your browser (localStorage); the full app adds accounts, PostgreSQL,
+    and the hosted AI tutor. <a href="https://github.com/amlakbekaluachule/scholarbot" target="_blank" rel="noopener">Source on GitHub ↗</a>
+  </p>
+</footer>
+
+<!-- API settings modal -->
+<div id="apiModal" class="modal-backdrop" hidden>
+  <div class="modal panel" role="dialog" aria-modal="true" aria-labelledby="apiModalTitle">
+    <h3 id="apiModalTitle">⚙️ Connect to a ScholarBot backend</h3>
+    <p class="muted">
+      Optional. Point the demo at a deployed ScholarBot API (for example your Vercel or
+      Render deployment) to load its live course catalog from <code>GET /api/courses</code>.
+      Leave empty to run fully locally — everything still works.
+    </p>
+    <label class="field">API base URL
+      <input id="apiBaseInput" type="url" placeholder="https://your-scholarbot.vercel.app" />
+    </label>
+    <p id="apiTestResult" class="muted" aria-live="polite"></p>
+    <div class="modal-actions">
+      <button class="ghost-btn" id="apiTestBtn">Test connection</button>
+      <button class="ghost-btn" id="apiClearBtn">Use local demo data</button>
+      <button class="primary-btn" id="apiSaveBtn">Save</button>
+      <button class="ghost-btn" id="apiCloseBtn">Close</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+<canvas id="confetti" aria-hidden="true"></canvas>
+
+<script src="data.js"></script>
+<script src="tutor.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

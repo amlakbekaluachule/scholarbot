@@ -1,0 +1,30 @@
+# Render blueprint — alternative to Vercel (long-lived container).
+# Docs: https://render.com/docs/blueprint-spec
+# Scaling: raise `numInstances` (or enable autoscaling in the dashboard)
+# once DATABASE_URL points at a pooled Postgres and rate limiting is
+# backed by Redis — see docs/SCALING.md. The app itself is stateless.
+services:
+  - type: web
+    name: scholarbot
+    runtime: node
+    plan: starter
+    buildCommand: npm install && npx prisma generate && npm run build
+    startCommand: npm run start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false # pooled PostgreSQL connection string
+      - key: NEXTAUTH_SECRET
+        generateValue: true
+      - key: NEXTAUTH_URL
+        sync: false # e.g. https://scholarbot.onrender.com
+      - key: OPENAI_API_KEY
+        sync: false # optional; local tutor runs without it
+      - key: OPENAI_MODEL
+        value: gpt-4o-mini
+      - key: RATE_LIMIT_AI_PER_MINUTE
+        value: "20"
+      - key: RATE_LIMIT_AUTH_PER_10_MINUTES
+        value: "10"

@@ -69,16 +69,11 @@ export function Header() {
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem asChild>
-                    <Link href="/profile">Profile</Link>
+                    <Link href="/dashboard">Dashboard</Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
-                    <Link href="/settings">Settings</Link>
+                    <Link href="/my-courses">My Courses</Link>
                   </DropdownMenuItem>
-                  {session.user?.role === 'instructor' && (
-                    <DropdownMenuItem asChild>
-                      <Link href="/instructor">Instructor Dashboard</Link>
-                    </DropdownMenuItem>
-                  )}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     onClick={() => signOut({ callbackUrl: '/' })}

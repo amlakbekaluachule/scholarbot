@@ -88,7 +88,7 @@ export default async function LessonPage({
     progress = await getProgress(session.user.id, lesson.id)
   }
 
-  if (!isEnrolled) {
+  if (!isEnrolled && !lesson.isFree) {
     return (
       <div className="min-h-screen flex flex-col">
         <Header />
@@ -148,7 +148,7 @@ export default async function LessonPage({
               <LessonContent
                 lesson={lesson}
                 courseId={course.id}
-                userId={session!.user!.id}
+                userId={session?.user?.id ?? null}
                 isCompleted={progress?.completed || false}
               />
             </CardContent>
@@ -179,7 +179,16 @@ export default async function LessonPage({
         </div>
 
         <div className="w-96 border-l bg-muted/30">
-          <AITutorSidebar courseId={course.id} lessonId={lesson.id} />
+          {session?.user?.id ? (
+            <AITutorSidebar courseId={course.id} lessonId={lesson.id} />
+          ) : (
+            <div className="p-6 text-sm text-muted-foreground">
+              <p className="mb-4">Sign in to ask the AI tutor about this lesson.</p>
+              <Button asChild variant="outline">
+                <Link href="/auth/signin">Sign In</Link>
+              </Button>
+            </div>
+          )}
         </div>
       </main>
     </div>

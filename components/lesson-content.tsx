@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { CheckCircle2 } from 'lucide-react'
 import { useToast } from '@/components/ui/use-toast'
@@ -14,7 +14,7 @@ interface LessonContentProps {
     videoUrl: string | null
   }
   courseId: string
-  userId: string
+  userId: string | null
   isCompleted: boolean
 }
 
@@ -83,10 +83,14 @@ export function LessonContent({ lesson, courseId, userId, isCompleted }: LessonC
             <CheckCircle2 className="h-5 w-5" />
             <span className="font-medium">You've completed this lesson</span>
           </div>
-        ) : (
+        ) : userId ? (
           <Button onClick={handleComplete} size="lg">
             Mark as Complete
           </Button>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Sign in and enroll to track your progress on this lesson.
+          </p>
         )}
       </div>
     </div>

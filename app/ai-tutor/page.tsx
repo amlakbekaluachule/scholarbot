@@ -17,7 +17,7 @@ interface Message {
 }
 
 export default function AITutorPage() {
-  const { data: session } = useSession()
+  const { data: session, status } = useSession()
   const router = useRouter()
   const { toast } = useToast()
   const [messages, setMessages] = useState<Message[]>([
@@ -31,10 +31,10 @@ export default function AITutorPage() {
   const messagesEndRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (!session) {
+    if (status === 'unauthenticated') {
       router.push('/auth/signin')
     }
-  }, [session, router])
+  }, [status, router])
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -80,7 +80,7 @@ export default function AITutorPage() {
     }
   }
 
-  if (!session) {
+  if (status === 'loading' || !session) {
     return null
   }
 

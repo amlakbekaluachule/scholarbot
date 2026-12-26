@@ -79,8 +79,8 @@ export default async function CoursePage({
     )
   }
 
-  let enrollment = null
-  let progress = []
+  let enrollment: Awaited<ReturnType<typeof getUserEnrollment>> = null
+  let progress: Awaited<ReturnType<typeof getUserProgress>> = []
   let progressPercentage = 0
 
   if (session?.user?.id) {
@@ -176,7 +176,7 @@ export default async function CoursePage({
                           {lesson.isFree && <span className="text-primary">Free</span>}
                         </div>
                       </div>
-                      {isEnrolled && (
+                      {(isEnrolled || lesson.isFree) && (
                         <Button asChild variant="outline">
                           <Link href={`/courses/${course.id}/lessons/${lesson.id}`}>
                             {isCompleted ? 'Review' : 'Start'}
