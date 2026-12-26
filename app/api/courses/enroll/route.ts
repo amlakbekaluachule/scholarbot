@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { enforceRateLimit, writeRateLimit } from '@/lib/rate-limit'
 
 export async function POST(request: Request) {
   try {
@@ -14,12 +15,27 @@ export async function POST(request: Request) {
       )
     }
 
+    const limited = await enforceRateLimit(writeRateLimit, request, session.user.id)
+    if (limited) return limited
+
     const { courseId } = await request.json()
 
     if (!courseId) {
       return NextResponse.json(
         { error: 'Course ID is required' },
         { status: 400 }
+      )
+    }
+
+    const course = await prisma.course.findUnique({
+      where: { id: courseId },
+      select: { id: true, isPublished: true },
+    })
+
+    if (!course || !course.isPublished) {
+      return NextResponse.json(
+        { error: 'Course not found' },
+        { status: 404 }
       )
     }
 

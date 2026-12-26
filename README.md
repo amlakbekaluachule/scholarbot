@@ -7,6 +7,7 @@ Modern, production-ready, and built with Next.js, TypeScript, and AI integration
 
 <br/>
 
+<a href="https://amlakbekaluachule.github.io/scholarbot/"><img src="https://img.shields.io/badge/%F0%9F%9A%80_Live_Demo-Try_it_now-f59e0b?style=for-the-badge" alt="Live demo" /></a>
 <a href="https://github.com/amlakbekaluachule/scholarbot/stargazers"><img src="https://img.shields.io/github/stars/amlakbekaluachule/scholarbot?style=for-the-badge&color=f59e0b&logo=github&logoColor=white&label=Stars" alt="GitHub stars" /></a>
 <a href="https://github.com/amlakbekaluachule/scholarbot/network/members"><img src="https://img.shields.io/github/forks/amlakbekaluachule/scholarbot?style=for-the-badge&color=b45309&logo=github&logoColor=white&label=Forks" alt="GitHub forks" /></a>
 <a href="https://github.com/amlakbekaluachule/scholarbot/issues"><img src="https://img.shields.io/github/issues/amlakbekaluachule/scholarbot?style=for-the-badge&color=451a03&logo=github&logoColor=white&label=Issues" alt="GitHub issues" /></a>
@@ -56,6 +57,19 @@ flowchart LR
 
 ---
 
+## 🌌 Live Demo
+
+**[amlakbekaluachule.github.io/scholarbot](https://amlakbekaluachule.github.io/scholarbot/)** —
+an interactive learning universe that runs entirely in your browser (static site in
+[`docs/`](docs/), deployable via GitHub Pages from `main/docs`): searchable course
+catalog, enroll + lesson player with progress saved locally, a tutor that answers
+from lesson content, fill-in-the-blank Quiz Arena, spaced-repetition flashcards,
+mastery analytics, and achievements. It can optionally connect to a deployed
+ScholarBot backend (`GET /api/courses`) via the ⚙️ API setting, with graceful
+local fallback. Scaling/deploy notes: [`docs/SCALING.md`](docs/SCALING.md).
+
+---
+
 ## 🚀 Quick Start
 
 ```bash
@@ -70,6 +84,27 @@ npm run db:push
 npm run db:seed
 
 npm run dev
+```
+
+### Run fully locally (no external services)
+
+SQLite database + built-in offline tutor — no PostgreSQL, no OpenAI key:
+
+```bash
+npm run db:local:setup   # generate + push + seed prisma/dev.db (SQLite)
+DATABASE_URL=file:./dev.db NEXTAUTH_SECRET=local-dev-secret npm run dev:local
+```
+
+Without `OPENAI_API_KEY`, the AI tutor answers from lesson content in
+clearly-labeled local mode; set the key and it uses OpenAI automatically.
+Production still defaults to PostgreSQL (`prisma/schema.prisma`); the
+SQLite variant lives in `prisma/schema.sqlite.prisma`.
+
+End-to-end smoke test (signup → sign-in → enroll → progress → AI chat)
+against a running server:
+
+```bash
+npm run smoke            # BASE_URL=http://localhost:3100 by default
 ```
 
 ---

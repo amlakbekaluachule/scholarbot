@@ -5,6 +5,10 @@ import { Button } from '@/components/ui/button'
 import Link from 'next/link'
 import { Clock, Users, BookOpen } from 'lucide-react'
 
+// Catalog is read from the database on every request; without this Next.js
+// tries to prerender it at build time and the build fails without a live DB.
+export const dynamic = 'force-dynamic'
+
 async function getCourses() {
   const courses = await prisma.course.findMany({
     where: { isPublished: true },

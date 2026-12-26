@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { enforceRateLimit, writeRateLimit } from '@/lib/rate-limit'
 
 export async function POST(request: Request) {
   try {
@@ -14,13 +15,50 @@ export async function POST(request: Request) {
       )
     }
 
+    const limited = await enforceRateLimit(writeRateLimit, request, session.user.id)
+    if (limited) return limited
+
     const { userId, courseId, lessonId } = await request.json()
 
-    if (userId !== session.user.id) {
+    if (userId && userId !== session.user.id) {
       return NextResponse.json(
         { error: 'Unauthorized' },
         { status: 401 }
       )
+    }
+
+    if (!courseId || !lessonId) {
+      return NextResponse.json(
+        { error: 'Course ID and lesson ID are required' },
+        { status: 400 }
+      )
+    }
+
+    const lesson = await prisma.lesson.findFirst({
+      where: { id: lessonId, courseId },
+      select: { id: true, isFree: true },
+    })
+
+    if (!lesson) {
+      return NextResponse.json(
+        { error: 'Lesson not found in this course' },
+        { status: 404 }
+      )
+    }
+
+    if (!lesson.isFree) {
+      const enrollment = await prisma.enrollment.findUnique({
+        where: {
+          userId_courseId: { userId: session.user.id, courseId },
+        },
+        select: { id: true },
+      })
+      if (!enrollment) {
+        return NextResponse.json(
+          { error: 'You need to enroll in this course' },
+          { status: 403 }
+        )
+      }
     }
 
     const progress = await prisma.progress.upsert({

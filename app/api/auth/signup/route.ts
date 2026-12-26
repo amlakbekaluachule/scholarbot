@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import bcrypt from 'bcryptjs'
 import { z } from 'zod'
+import { authRateLimit, enforceRateLimit } from '@/lib/rate-limit'
 
 const signupSchema = z.object({
   email: z.string().email(),
@@ -10,9 +11,16 @@ const signupSchema = z.object({
 })
 
 export async function POST(request: Request) {
+  // Account creation is a spam/credential-stuffing target: bound it per IP.
+  const limited = await enforceRateLimit(authRateLimit, request)
+  if (limited) return limited
+
   try {
     const body = await request.json()
-    const { email, password, name } = signupSchema.parse(body)
+    const parsed = signupSchema.parse(body)
+    const email = parsed.email.trim().toLowerCase()
+    const name = parsed.name.trim()
+    const password = parsed.password
 
     const existingUser = await prisma.user.findUnique({
       where: { email },
