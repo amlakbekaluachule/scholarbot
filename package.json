@@ -18,7 +18,9 @@
     "dev:local": "DATABASE_URL=file:./dev.db next dev",
     "smoke": "node scripts/smoke-test.mjs",
     "postinstall": "prisma generate",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "ts-node --compiler-options \"{\\\"module\\\":\\\"CommonJS\\\"}\" tests/run.ts",
+    "test:learning": "ts-node --compiler-options \"{\\\"module\\\":\\\"CommonJS\\\"}\" tests/run.ts"
   },
   "prisma": {
     "seed": "ts-node --compiler-options {\"module\":\"CommonJS\"} prisma/seed.ts"
