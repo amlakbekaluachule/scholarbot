@@ -1,0 +1,28 @@
+/**
+ * Entry point for the learning-engine unit tests.
+ *
+ * Run with:  npm test
+ * (ts-node with CommonJS output; the app itself is bundled by Next.js.)
+ *
+ * Each imported module registers its cases with the harness as a side
+ * effect; `runAll` then executes them in registration order.
+ */
+
+import { runAll } from './harness'
+
+import './learning/srs.test'
+import './learning/quiz.test'
+import './learning/bkt.test'
+import './learning/graph.test'
+import './learning/retrieval.test'
+import './learning/grounded.test'
+import './learning/analytics.test'
+
+runAll()
+  .then((failures) => {
+    process.exit(failures === 0 ? 0 : 1)
+  })
+  .catch((error) => {
+    console.error(error)
+    process.exit(1)
+  })
