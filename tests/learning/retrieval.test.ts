@@ -126,4 +126,43 @@ suite('retrieval: BM25 and TF-IDF ranking', () => {
     }
     ok(results.every((r) => r.score > 0))
   })
+
+  test('adding the same document twice does not duplicate chunks or ids', () => {
+    // Regression: chunk ids are only unique per addDocument call, so a
+    // duplicated document produced two chunks sharing one id — search
+    // returned both, and grounded answers cited the same chunk twice.
+    const text = 'Mitochondria produce ATP through oxidative phosphorylation in the cell.'
+    const index = new SearchIndex()
+    index.addDocument('notes', text)
+    const sizeAfterFirst = index.size
+    index.addDocument('notes', text)
+    equal(index.size, sizeAfterFirst)
+    const results = index.search('mitochondria ATP', { topK: 5 })
+    equal(results.length, 1)
+    equal(results[0].chunk.id, 'notes#0')
+  })
+
+  test('reusing a docId for different text keeps both documents addressable', () => {
+    // Regression: the second document's chunk overwrote the first in
+    // the id map, so chunkById returned the wrong document's text.
+    const index = new SearchIndex()
+    index.addDocument('notes', 'Alpha beta gamma delta epsilon zeta eta theta iota kappa.')
+    index.addDocument('notes', 'Photosynthesis converts sunlight into glucose in chloroplasts.')
+    equal(index.size, 2)
+    const ids = index.allChunks().map((c) => c.id)
+    ok(ids[0] !== ids[1], `chunk ids must be unique, got ${ids}`)
+    equal(index.chunkById('notes#0')!.text.includes('Alpha'), true)
+    const found = index.search('photosynthesis glucose', { topK: 1 })
+    equal(found.length, 1)
+    ok(index.chunkById(found[0].chunk.id)!.text.includes('Photosynthesis'))
+  })
+
+  test('non-positive topK returns no results instead of dropping from the end', () => {
+    // Regression: slice(0, -1) means "all but last", so topK: -1 used
+    // to return results. topK is clamped to a non-negative integer.
+    const index = buildIndex()
+    equal(index.search('glucose energy cell', { topK: -1 }).length, 0)
+    equal(index.search('glucose energy cell', { topK: 0 }).length, 0)
+    equal(index.search('glucose energy cell', { topK: 2.9 }).length, 2)
+  })
 })
