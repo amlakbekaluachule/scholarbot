@@ -107,6 +107,20 @@ export const authRateLimit: RateLimitRule = {
   windowMs: 10 * 60_000,
 }
 
+/**
+ * Learning-engine endpoint: pure local compute (no paid API calls), so
+ * it gets its own bucket instead of sharing the AI rule above — a
+ * client syncing decks or generating study plans at volume would
+ * otherwise eat the OpenAI chat budget, and a chatty AI client would
+ * starve the learning endpoint. Still bounded: the endpoint runs
+ * non-trivial CPU per request (BM25 indexing, plan generation).
+ */
+export const learningRateLimit: RateLimitRule = {
+  name: 'learning',
+  limit: envLimit('RATE_LIMIT_LEARNING_PER_MINUTE', 60),
+  windowMs: 60_000,
+}
+
 /** Authenticated writes (enroll, progress): generous, just anti-loop. */
 export const writeRateLimit: RateLimitRule = {
   name: 'write',
