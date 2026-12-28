@@ -46,17 +46,19 @@ Modern, production-ready, and built with Next.js, TypeScript, and AI integration
 The Study Lab (in the app at `/study-lab`, and via the stateless
 `POST /api/learning` endpoint) runs on a framework-free TypeScript
 learning engine — no external services, fully unit-tested (`npm test`,
-74 tests):
+116 tests):
 
 | Module | What it does |
 |---|---|
-| `srs.ts` | SM-2 spaced repetition: ease/interval scheduling, lapse handling, retention statistics, review queues |
+| `srs.ts` | SM-2 spaced repetition: ease/interval scheduling, lapse handling, retention statistics, review queues — plus a per-learner power-law forgetting model (decay fitted from review history) that can pull reviews earlier for fast-forgetting learners, never later than SM-2 |
 | `quiz.ts` | Extractive flashcard, cloze and MCQ generation mined from study text — every answer traces to a source sentence |
-| `bkt.ts` | Bayesian Knowledge Tracing per concept, plus grid-search parameter fitting from response data |
+| `bkt.ts` | Bayesian Knowledge Tracing per concept, plus grid-search parameter fitting from response data (degenerate all-correct/all-wrong data is flagged as unidentifiable rather than silently fitted) |
+| `irt.ts` | Item Response Theory (1PL/Rasch): learner ability and item difficulty on one shared scale, joint maximum-likelihood estimation with standard errors; extreme response patterns are clamped and flagged, not hidden |
 | `graph.ts` + `recommender.ts` | Concept prerequisite graph; the next concept is recommended only when its prerequisites are mastered |
 | `ingest.ts` + `retrieval.ts` | Section-aware document chunking with citation offsets; BM25 and TF-IDF passage ranking with per-term score explanations |
 | `grounded.ts` | Offline answers composed by quoting retrieved passages with numbered citations — and an explicit abstention when the material does not cover the question |
 | `analytics.ts` | Per-topic accuracy (Wilson intervals), misconception clustering (sign errors, repeated distractors, …), and a budget-aware study-plan generator |
+| `remediation.ts` | Turns a misconception cluster into an ordered study route: unmastered prerequisites first (topological order), then the target concept, then a re-check quiz sized to the cluster |
 
 The Study Lab ships with a clearly labelled **sample biology
 curriculum** so every feature works out of the box; learner state is
