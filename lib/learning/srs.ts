@@ -185,6 +185,214 @@ export function predictedRecall(state: CardState, now: number): number {
   return Math.pow(0.5, elapsedDays / state.intervalDays)
 }
 
+/**
+ * Forgetting-curve-aware scheduling (extension of the SM-2 core above).
+ *
+ * SM-2's intervals are population averages: two learners with the same
+ * card history get the same next interval, even if one forgets twice
+ * as fast as the other. This section adds a per-learner forgetting
+ * model on top, without changing SM-2's state machine:
+ *
+ *   Retrievability after `t` days for a memory of stability S under
+ *   decay d:   R(t) = (1 + t / (9 * S)) ^ (-d)
+ *
+ * The power-law form (the family FSRS uses) has a convenient anchor:
+ * at d = 1 and t = S, R = 0.9 — a card reviewed exactly at its SM-2
+ * interval is predicted at 90% recall, which is what SM-2's spacing
+ * implicitly targets. A card's stability is taken as its current
+ * SM-2 interval (the spacing the algorithm already believes in), and
+ * the single free parameter d — how fast *this learner* falls off the
+ * curve — is fitted from their review history by maximum likelihood
+ * (`fitForgettingDecay`). d > 1 forgets faster than the population
+ * anchor; d < 1 holds on longer.
+ *
+ * `forgettingAwareDue` then asks: at what elapsed time does predicted
+ * retrievability cross the review threshold (default 0.9)? If that
+ * moment is earlier than the SM-2 due date, the review is pulled
+ * earlier; it is never pushed later — SM-2 remains the outer bound,
+ * so a stable learner's schedule is exactly the plain SM-2 schedule.
+ */
+export interface ForgettingSample {
+  /** Days between the review that set the interval and the next review. */
+  elapsedDays: number
+  /** The interval (stability proxy) in force over that gap. */
+  stabilityDays: number
+  /** Whether the card was remembered at the next review. */
+  remembered: boolean
+}
+
+export function powerLawRetrievability(
+  elapsedDays: number,
+  stabilityDays: number,
+  decay = 1
+): number {
+  if (!Number.isFinite(elapsedDays) || elapsedDays < 0) {
+    throw new Error(`elapsedDays must be a finite number >= 0, got ${elapsedDays}`)
+  }
+  if (!Number.isFinite(stabilityDays) || stabilityDays <= 0) {
+    throw new Error(`stabilityDays must be a finite number > 0, got ${stabilityDays}`)
+  }
+  if (!Number.isFinite(decay) || decay <= 0) {
+    throw new Error(`decay must be a finite number > 0, got ${decay}`)
+  }
+  if (elapsedDays === 0) return 1
+  return Math.pow(1 + elapsedDays / (9 * stabilityDays), -decay)
+}
+
+/** Retrievability of a card right now, under a fitted decay. */
+export function retrievabilityAt(state: CardState, now: number, decay = 1): number {
+  if (state.lastReviewedAt === null || state.intervalDays <= 0) return 1
+  const elapsedDays = Math.max(0, (now - state.lastReviewedAt) / DAY_MS)
+  return powerLawRetrievability(elapsedDays, state.intervalDays, decay)
+}
+
+function forgettingLogLikelihood(samples: ForgettingSample[], decay: number): number {
+  let ll = 0
+  for (const sample of samples) {
+    const r = powerLawRetrievability(sample.elapsedDays, sample.stabilityDays, decay)
+    const p = Math.min(1 - 1e-12, Math.max(1e-12, r))
+    ll += sample.remembered ? Math.log(p) : Math.log(1 - p)
+  }
+  return ll
+}
+
+export interface ForgettingFit {
+  decay: number
+  logLikelihood: number
+  samplesUsed: number
+}
+
+export const DECAY_MIN = 0.05
+export const DECAY_MAX = 5
+
+/**
+ * Fit the per-learner decay exponent by maximising the Bernoulli
+ * log-likelihood of the observed remembered/forgotten outcomes
+ * (golden-section search — the likelihood is unimodal in d for this
+ * family, and the search is deterministic). Samples with no elapsed
+ * time carry no information about decay (R(0) = 1 for every d) and are
+ * excluded; at least one informative sample is required. Degenerate
+ * histories land on the bounds: all-remembered fits at DECAY_MIN
+ * (slowest forgetting), all-forgotten at DECAY_MAX.
+ */
+export function fitForgettingDecay(samples: ForgettingSample[]): ForgettingFit {
+  const usable = samples.filter((s) => {
+    if (
+      !Number.isFinite(s.elapsedDays) ||
+      !Number.isFinite(s.stabilityDays) ||
+      typeof s.remembered !== 'boolean'
+    ) {
+      throw new Error(`invalid forgetting sample: ${JSON.stringify(s)}`)
+    }
+    return s.elapsedDays > 0 && s.stabilityDays > 0
+  })
+  if (usable.length === 0) {
+    throw new Error('fitForgettingDecay needs at least one sample with elapsedDays > 0')
+  }
+  let lo = DECAY_MIN
+  let hi = DECAY_MAX
+  const invPhi = (Math.sqrt(5) - 1) / 2
+  let c = hi - invPhi * (hi - lo)
+  let d = lo + invPhi * (hi - lo)
+  let fc = forgettingLogLikelihood(usable, c)
+  let fd = forgettingLogLikelihood(usable, d)
+  for (let i = 0; i < 200; i++) {
+    if (fc < fd) {
+      lo = c
+      c = d
+      fc = fd
+      d = lo + invPhi * (hi - lo)
+      fd = forgettingLogLikelihood(usable, d)
+    } else {
+      hi = d
+      d = c
+      fd = fc
+      c = hi - invPhi * (hi - lo)
+      fc = forgettingLogLikelihood(usable, c)
+    }
+  }
+  const decay = (lo + hi) / 2
+  return { decay, logLikelihood: forgettingLogLikelihood(usable, decay), samplesUsed: usable.length }
+}
+
+/**
+ * Build forgetting samples from a review log: for consecutive reviews
+ * of the same card, the gap is the elapsed time, the interval that was
+ * in force is the later entry's `intervalBeforeDays` (the interval the
+ * earlier review scheduled), and the later entry's grade says whether
+ * the card survived the gap.
+ */
+export function forgettingSamplesFromLog(log: ReviewLogEntry[]): ForgettingSample[] {
+  const byCard = new Map<string, ReviewLogEntry[]>()
+  for (const entry of log) {
+    const list = byCard.get(entry.cardId) || []
+    list.push(entry)
+    byCard.set(entry.cardId, list)
+  }
+  const samples: ForgettingSample[] = []
+  for (const entries of byCard.values()) {
+    const ordered = entries.slice().sort((a, b) => a.reviewedAt - b.reviewedAt)
+    for (let i = 1; i < ordered.length; i++) {
+      const elapsedDays = (ordered[i].reviewedAt - ordered[i - 1].reviewedAt) / DAY_MS
+      const stabilityDays = ordered[i].intervalBeforeDays
+      if (elapsedDays > 0 && stabilityDays > 0) {
+        samples.push({
+          elapsedDays,
+          stabilityDays,
+          remembered: ordered[i].grade >= PASS_GRADE,
+        })
+      }
+    }
+  }
+  return samples
+}
+
+export interface AdjustedDue {
+  /** The due time to use: SM-2's, or earlier when forgetting demands it. */
+  dueAt: number
+  /** The unadjusted SM-2 due time, for comparison/auditing. */
+  sm2DueAt: number
+  /** True when the forgetting model pulled the review earlier. */
+  pulledEarlier: boolean
+  /** Predicted retrievability if the card waited until the SM-2 due date. */
+  predictedRecallAtSm2Due: number
+}
+
+/**
+ * Adjust a card's SM-2 due date by the forgetting model: solve for the
+ * elapsed time at which predicted retrievability crosses `threshold`
+ * and schedule there if it precedes the SM-2 date. Never schedules
+ * later than SM-2, and never before the last review. New or
+ * never-reviewed cards keep their SM-2 date untouched.
+ */
+export function forgettingAwareDue(
+  state: CardState,
+  options: { decay?: number; threshold?: number } = {}
+): AdjustedDue {
+  const decay = options.decay ?? 1
+  const threshold = options.threshold ?? 0.9
+  if (!Number.isFinite(decay) || decay <= 0) {
+    throw new Error(`decay must be a finite number > 0, got ${decay}`)
+  }
+  if (!Number.isFinite(threshold) || threshold <= 0 || threshold >= 1) {
+    throw new Error(`threshold must be a finite number in (0, 1), got ${threshold}`)
+  }
+  const sm2DueAt = state.dueAt
+  if (state.lastReviewedAt === null || state.intervalDays <= 0) {
+    return { dueAt: sm2DueAt, sm2DueAt, pulledEarlier: false, predictedRecallAtSm2Due: 1 }
+  }
+  const predictedRecallAtSm2Due = powerLawRetrievability(
+    state.intervalDays,
+    state.intervalDays,
+    decay
+  )
+  // Solve (1 + t / (9S))^(-d) = threshold for t.
+  const daysUntilThreshold = 9 * state.intervalDays * (Math.pow(threshold, -1 / decay) - 1)
+  const forgettingDueAt = state.lastReviewedAt + daysUntilThreshold * DAY_MS
+  const dueAt = Math.min(sm2DueAt, forgettingDueAt)
+  return { dueAt, sm2DueAt, pulledEarlier: dueAt < sm2DueAt, predictedRecallAtSm2Due }
+}
+
 export interface DeckStats {
   totalCards: number
   byStatus: Record<CardStatus, number>

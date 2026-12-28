@@ -3,6 +3,8 @@
  *
  * A framework-free adaptive-learning core:
  *   srs          SM-2 spaced repetition (scheduling, retention, queues)
+ *                + fitted power-law forgetting model that can pull
+ *                reviews earlier for fast-forgetting learners
  *   quiz         extractive flashcard/cloze/MCQ generation from study text
  *   bkt          Bayesian Knowledge Tracing (+ parameter fitting)
  *   irt          Item Response Theory (1PL/Rasch): ability + difficulty
