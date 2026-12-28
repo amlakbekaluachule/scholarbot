@@ -19,6 +19,13 @@ import {
   predictedRecall,
   summarizeDeck,
   buildReviewQueue,
+  powerLawRetrievability,
+  retrievabilityAt,
+  fitForgettingDecay,
+  forgettingSamplesFromLog,
+  forgettingAwareDue,
+  DECAY_MIN,
+  DECAY_MAX,
   MIN_EASE,
   MAX_EASE,
 } from '../../lib/learning/srs'
@@ -258,6 +265,130 @@ suite('srs: deck statistics on simulated histories', () => {
     ok(stats.retentionRate <= 1)
     // Ease stays bounded no matter the history.
     for (const c of all) isInRange(c.easeFactor, MIN_EASE, MAX_EASE)
+  })
+})
+
+suite('srs: forgetting-curve-aware scheduling', () => {
+  const matureCard = (intervalDays: number): CardState => ({
+    ...createCard(T0),
+    status: 'review',
+    repetitions: 4,
+    intervalDays,
+    totalReviews: 5,
+    correctReviews: 4,
+    lastReviewedAt: T0,
+    dueAt: T0 + intervalDays * DAY_MS,
+  })
+
+  test('the power-law curve is anchored at 0.9 when elapsed equals stability (decay 1)', () => {
+    approx(powerLawRetrievability(0, 10), 1)
+    approx(powerLawRetrievability(30, 30, 1), 0.9, 1e-9)
+    approx(powerLawRetrievability(9 * 30 * (1 / 0.5 - 1), 30, 1), 0.5, 1e-9)
+    // Higher decay forgets faster at every positive elapsed time.
+    ok(powerLawRetrievability(20, 30, 3) < powerLawRetrievability(20, 30, 1))
+    ok(powerLawRetrievability(20, 30, 1) < powerLawRetrievability(20, 30, 0.3))
+    throws(() => powerLawRetrievability(1, 0))
+    throws(() => powerLawRetrievability(-1, 10))
+    throws(() => powerLawRetrievability(1, 10, 0))
+  })
+
+  test('decay fitting recovers the generating exponent for fast and slow forgetters', () => {
+    const simulate = (trueDecay: number, seed: number) => {
+      const rand = rng(seed)
+      const samples = []
+      for (let i = 0; i < 400; i++) {
+        const stability = 1 + rand() * 59
+        const elapsed = stability * (0.3 + rand() * 1.7)
+        samples.push({
+          elapsedDays: elapsed,
+          stabilityDays: stability,
+          remembered: rand() < powerLawRetrievability(elapsed, stability, trueDecay),
+        })
+      }
+      return fitForgettingDecay(samples)
+    }
+    const fast = simulate(2.2, 777)
+    ok(Math.abs(fast.decay - 2.2) < 0.35, `fast forgetter fitted at ${fast.decay}`)
+    const slow = simulate(0.4, 778)
+    ok(Math.abs(slow.decay - 0.4) < 0.35, `slow forgetter fitted at ${slow.decay}`)
+    equal(fast.samplesUsed, 400)
+  })
+
+  test('degenerate histories fit at the decay bounds; empty input is rejected', () => {
+    const allRemembered = Array.from({ length: 20 }, (_, i) => ({
+      elapsedDays: 5 + i,
+      stabilityDays: 10,
+      remembered: true,
+    }))
+    approx(fitForgettingDecay(allRemembered).decay, DECAY_MIN, 1e-6)
+    const allForgotten = allRemembered.map((s) => ({ ...s, remembered: false }))
+    approx(fitForgettingDecay(allForgotten).decay, DECAY_MAX, 1e-6)
+    throws(() => fitForgettingDecay([]))
+    throws(() => fitForgettingDecay([{ elapsedDays: 0, stabilityDays: 10, remembered: true }]))
+  })
+
+  test('samples are built from consecutive same-card log entries', () => {
+    const log: ReviewLogEntry[] = [
+      { cardId: 'a', grade: 4, reviewedAt: T0, intervalBeforeDays: 0, statusBefore: 'new' },
+      { cardId: 'b', grade: 4, reviewedAt: T0 + DAY_MS, intervalBeforeDays: 0, statusBefore: 'new' },
+      { cardId: 'a', grade: 5, reviewedAt: T0 + 2 * DAY_MS, intervalBeforeDays: 1, statusBefore: 'learning' },
+      { cardId: 'a', grade: 2, reviewedAt: T0 + 9 * DAY_MS, intervalBeforeDays: 6, statusBefore: 'review' },
+      { cardId: 'b', grade: 4, reviewedAt: T0 + 3 * DAY_MS, intervalBeforeDays: 1, statusBefore: 'learning' },
+    ]
+    const samples = forgettingSamplesFromLog(log)
+    equal(samples.length, 3)
+    const aSamples = samples.filter((s) => s.stabilityDays === 6)
+    equal(aSamples.length, 1)
+    equal(aSamples[0].elapsedDays, 7)
+    equal(aSamples[0].remembered, false) // grade 2 after a 7-day gap on a 6-day interval
+    ok(samples.every((s) => s.elapsedDays > 0 && s.stabilityDays > 0))
+  })
+
+  test('a fast-forgetting learner gets reviews pulled earlier than SM-2', () => {
+    const card = matureCard(30)
+    const adjusted = forgettingAwareDue(card, { decay: 3 })
+    equal(adjusted.pulledEarlier, true)
+    ok(adjusted.dueAt < adjusted.sm2DueAt)
+    // Solve check: R crosses 0.9 at 9 * 30 * (0.9^(-1/3) - 1) ~ 9.65 days.
+    approx((adjusted.dueAt - T0) / DAY_MS, 9.65, 0.1)
+    ok(adjusted.predictedRecallAtSm2Due < 0.9)
+    approx(retrievabilityAt(card, adjusted.dueAt, 3), 0.9, 1e-6)
+  })
+
+  test('a stable learner keeps exactly the plain SM-2 schedule', () => {
+    const card = matureCard(30)
+    for (const decay of [1, 0.5, 0.3]) {
+      const adjusted = forgettingAwareDue(card, { decay })
+      equal(adjusted.pulledEarlier, false)
+      equal(adjusted.dueAt, card.dueAt)
+    }
+    // At the population anchor (decay 1) predicted recall at the SM-2
+    // due date is exactly the 0.9 the spacing targets.
+    approx(forgettingAwareDue(card, { decay: 1 }).predictedRecallAtSm2Due, 0.9, 1e-9)
+    ok(forgettingAwareDue(card, { decay: 0.3 }).predictedRecallAtSm2Due > 0.9)
+  })
+
+  test('the adjustment never pushes later than SM-2 and never before the last review', () => {
+    const rand = rng(99)
+    for (let i = 0; i < 200; i++) {
+      const interval = 1 + rand() * 120
+      const card = matureCard(interval)
+      const decay = 0.1 + rand() * 4
+      const adjusted = forgettingAwareDue(card, { decay })
+      ok(adjusted.dueAt <= card.dueAt)
+      ok(adjusted.dueAt >= T0)
+      isInRange(adjusted.predictedRecallAtSm2Due, 0, 1)
+    }
+  })
+
+  test('new cards are untouched, and invalid options are rejected', () => {
+    const fresh = createCard(T0)
+    const adjusted = forgettingAwareDue(fresh, { decay: 3 })
+    equal(adjusted.dueAt, fresh.dueAt)
+    equal(adjusted.pulledEarlier, false)
+    throws(() => forgettingAwareDue(matureCard(10), { decay: 0 }))
+    throws(() => forgettingAwareDue(matureCard(10), { threshold: 1 }))
+    throws(() => forgettingAwareDue(matureCard(10), { threshold: NaN }))
   })
 })
 
