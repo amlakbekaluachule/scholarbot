@@ -1,0 +1,29 @@
+/**
+ * ScholarBot learning engine — public surface.
+ *
+ * A framework-free adaptive-learning core:
+ *   srs          SM-2 spaced repetition (scheduling, retention, queues)
+ *   quiz         extractive flashcard/cloze/MCQ generation from study text
+ *   bkt          Bayesian Knowledge Tracing (+ parameter fitting)
+ *   graph        concept knowledge graph (prerequisite structure)
+ *   recommender  next-concept recommendations gated on prerequisites
+ *   ingest       section-aware document chunking with citation offsets
+ *   retrieval    BM25 / TF-IDF passage retrieval with score explanations
+ *   grounded     citation-grounded offline answers (with abstention)
+ *   analytics    topic accuracy, misconception clusters, study plans
+ *   curriculum   labelled sample content the Study Lab runs on
+ *   store        versioned browser persistence for Study Lab state
+ */
+
+export * from './srs'
+export * from './quiz'
+export * from './bkt'
+export * from './graph'
+export * from './recommender'
+export * from './ingest'
+export * from './retrieval'
+export * from './grounded'
+export * from './analytics'
+export * from './curriculum'
+export * from './store'
+export * from './text-utils'
