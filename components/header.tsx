@@ -29,6 +29,9 @@ export function Header() {
             <Link href="/courses" className="text-sm font-medium transition-colors hover:text-primary">
               Browse Courses
             </Link>
+            <Link href="/study-lab" className="text-sm font-medium transition-colors hover:text-primary">
+              Study Lab
+            </Link>
             {session && (
               <>
                 <Link href="/my-courses" className="text-sm font-medium transition-colors hover:text-primary">
