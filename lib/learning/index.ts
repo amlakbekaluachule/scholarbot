@@ -15,6 +15,8 @@
  *   retrieval    BM25 / TF-IDF passage retrieval with score explanations
  *   grounded     citation-grounded offline answers (with abstention)
  *   analytics    topic accuracy, misconception clusters, study plans
+ *   remediation  misconception-driven remediation paths over the
+ *                prerequisite graph (prerequisites, target, re-check)
  *   curriculum   labelled sample content the Study Lab runs on
  *   store        versioned browser persistence for Study Lab state
  */
@@ -29,6 +31,7 @@ export * from './ingest'
 export * from './retrieval'
 export * from './grounded'
 export * from './analytics'
+export * from './remediation'
 export * from './curriculum'
 export * from './store'
 export * from './text-utils'
