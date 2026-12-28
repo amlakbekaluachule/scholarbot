@@ -64,6 +64,31 @@ function checkParams(params: BktParams): void {
   }
 }
 
+/**
+ * States enter this module from outside (persisted JSON, API payloads),
+ * so they are validated at the boundary: a corrupt `pLearned` (NaN, or
+ * outside [0, 1]) would otherwise flow through Bayes' rule and come out
+ * as a plausible-looking number — `predictCorrect` on pLearned = 1.5
+ * happily returned 1.25, a probability greater than one. Failing loudly
+ * here keeps bad state from silently poisoning mastery estimates.
+ */
+function checkState(state: BktState): void {
+  if (
+    typeof state.pLearned !== 'number' ||
+    !Number.isFinite(state.pLearned) ||
+    state.pLearned < 0 ||
+    state.pLearned > 1
+  ) {
+    throw new Error(`BKT state pLearned must be a finite number in [0, 1], got ${state.pLearned}`)
+  }
+  for (const name of ['opportunities', 'correctCount'] as const) {
+    const value = state[name]
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+      throw new Error(`BKT state ${name} must be a finite number >= 0, got ${value}`)
+    }
+  }
+}
+
 export function createBktState(params: BktParams = DEFAULT_BKT_PARAMS): BktState {
   checkParams(params)
   return { pLearned: params.pInit, opportunities: 0, correctCount: 0 }
@@ -71,6 +96,8 @@ export function createBktState(params: BktParams = DEFAULT_BKT_PARAMS): BktState
 
 /** Probability the next answer is correct, given the current state. */
 export function predictCorrect(state: BktState, params: BktParams = DEFAULT_BKT_PARAMS): number {
+  checkParams(params)
+  checkState(state)
   return state.pLearned * (1 - params.pSlip) + (1 - state.pLearned) * params.pGuess
 }
 
@@ -81,6 +108,7 @@ export function updateBkt(
   params: BktParams = DEFAULT_BKT_PARAMS
 ): BktState {
   checkParams(params)
+  checkState(state)
   const p = state.pLearned
   let posterior: number
   if (correct) {
@@ -165,6 +193,14 @@ export interface BktFitResult {
   logLikelihood: number
   sequencesUsed: number
   responsesUsed: number
+  /**
+   * Set when the data cannot identify the parameters — currently when
+   * every pooled response is identical (all correct or all wrong). In
+   * that regime the likelihood is monotone in the parameters, so the
+   * grid optimum is an artifact of the grid boundary, not evidence
+   * about learners. Callers should keep default parameters instead.
+   */
+  warning?: string
 }
 
 const FIT_GRIDS: Record<keyof BktParams, number[]> = {
@@ -184,6 +220,19 @@ const FIT_GRIDS: Record<keyof BktParams, number[]> = {
 export function fitBktParams(sequences: boolean[][]): BktFitResult {
   const usable = sequences.filter((s) => s.length > 0)
   if (usable.length === 0) throw new Error('fitBktParams needs at least one non-empty sequence')
+  // Degenerate data: with zero response variance the four parameters
+  // are not identifiable — every learner looks identical, and the MLE
+  // runs to a corner of the grid (max prior/transit/guess, min slip for
+  // all-correct data). Still return the fit (its log-likelihood is a
+  // valid bound), but say so instead of presenting corner values as
+  // calibrated parameters.
+  const pooled = usable.flat()
+  const allIdentical = pooled.every((r) => r === pooled[0])
+  const warning = allIdentical
+    ? `All ${pooled.length} responses are ${pooled[0] ? 'correct' : 'incorrect'}; ` +
+      'BKT parameters are not identifiable from data with no response variance, ' +
+      'and the fitted values sit on the search-grid boundary. Keep default parameters.'
+    : undefined
   let best: BktFitResult | null = null
   for (const pInit of FIT_GRIDS.pInit) {
     for (const pTransit of FIT_GRIDS.pTransit) {
@@ -204,5 +253,7 @@ export function fitBktParams(sequences: boolean[][]): BktFitResult {
       }
     }
   }
-  return best as BktFitResult
+  const result = best as BktFitResult
+  if (warning) result.warning = warning
+  return result
 }
