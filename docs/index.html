@@ -5,15 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>ScholarBot — Learn it. Actually learn it.</title>
 <meta name="description" content="ScholarBot is a course platform with a tutor that answers from the lesson itself, spaced-repetition flashcards, quizzes, and progress tracking. Try the live demo — no sign-up." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="style.css" />
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230071e3'/%3E%3Cpath d='M9 8h6v16H9zM17 8h6v16h-6z' fill='white'/%3E%3C/svg%3E" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23B45309'/%3E%3Cpath d='M9 8h6v16H9zM17 8h6v16h-6z' fill='white'/%3E%3C/svg%3E" />
 </head>
 <body>
 
 <header class="nav">
   <div class="nav-inner">
     <button class="brand" data-nav="catalog" aria-label="ScholarBot home">
-      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0071e3"/><path d="M9 8h6v16H9zM17 8h6v16h-6z" fill="#fff"/></svg>
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#B45309"/><path d="M9 8h6v16H9zM17 8h6v16h-6z" fill="#fff"/></svg>
       <span>ScholarBot</span>
     </button>
     <nav class="nav-links" aria-label="Primary">
@@ -322,12 +325,12 @@
   <section id="view-signin" class="view">
     <div class="auth-wrap">
       <div class="auth-card">
-        <svg class="auth-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0071e3"/><path d="M9 8h6v16H9zM17 8h6v16h-6z" fill="#fff"/></svg>
+        <svg class="auth-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#B45309"/><path d="M9 8h6v16H9zM17 8h6v16h-6z" fill="#fff"/></svg>
         <h1>Sign in to ScholarBot</h1>
         <p class="muted">Pick up right where you left off — courses, streak, and flashcards included.</p>
         <form id="signinForm" novalidate>
           <label class="field field-block">Email
-            <input id="signinEmail" type="email" autocomplete="email" placeholder="you@example.com" />
+            <input id="signinEmail" type="email" autocomplete="email" placeholder="Your email address" />
           </label>
           <label class="field field-block">Password
             <span class="password-wrap">
@@ -353,7 +356,7 @@
   <section id="view-signup" class="view">
     <div class="auth-wrap">
       <div class="auth-card">
-        <svg class="auth-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0071e3"/><path d="M9 8h6v16H9zM17 8h6v16h-6z" fill="#fff"/></svg>
+        <svg class="auth-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#B45309"/><path d="M9 8h6v16H9zM17 8h6v16h-6z" fill="#fff"/></svg>
         <h1>Create your account</h1>
         <p class="muted">One account for your courses, tutor history, flashcards, and streak.</p>
         <form id="signupForm" novalidate>
@@ -361,7 +364,7 @@
             <input id="signupName" type="text" autocomplete="name" placeholder="Your name" />
           </label>
           <label class="field field-block">Email
-            <input id="signupEmail" type="email" autocomplete="email" placeholder="you@example.com" />
+            <input id="signupEmail" type="email" autocomplete="email" placeholder="Your email address" />
           </label>
           <label class="field field-block">Password
             <span class="password-wrap">
@@ -465,7 +468,7 @@
       Enter your account email and choose a new password.</p>
     <form id="forgotForm" novalidate>
       <label class="field field-block">Email
-        <input id="forgotEmail" type="email" autocomplete="email" placeholder="you@example.com" />
+        <input id="forgotEmail" type="email" autocomplete="email" placeholder="Your email address" />
       </label>
       <label class="field field-block">New password
         <span class="password-wrap">
