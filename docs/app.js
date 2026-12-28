@@ -34,7 +34,7 @@
     h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
     return (h2 >>> 0).toString(16) + (h1 >>> 0).toString(16);
   }
-  var AVATAR_COLORS = ['#0071e3', '#248a3d', '#8944ab', '#c93400', '#0a7ea4', '#b25000', '#3636c9', '#a4133c'];
+  var AVATAR_COLORS = ['#b45309', '#4d7c0f', '#9a3412', '#854d0e', '#606c38', '#bc6c25', '#7f5539', '#283618'];
   function defaultPrefs() {
     return { reminders: true, weeklyReport: true, tutorTips: true, publicProfile: false };
   }
@@ -159,10 +159,10 @@
 
   /* Course artwork: flat tint + line icon per category. */
   var ART = {
-    'Web Development': { bg: '#e8f2fd', fg: '#0071e3', path: '<rect x="14" y="18" width="68" height="52" rx="8"/><path d="M14 32h68M24 25h.01M33 25h.01M38 44l-8 8 8 8M58 44l8 8-8 8"/>' },
-    'AI & ML': { bg: '#f1eafd', fg: '#6d3bd1', path: '<circle cx="28" cy="30" r="7"/><circle cx="68" cy="30" r="7"/><circle cx="48" cy="66" r="7"/><path d="M34 34l9 25M62 34l-9 25M35 30h26"/>' },
-    'Mathematics': { bg: '#e7f6ec', fg: '#248a3d', path: '<path d="M20 76V22M20 76h58M28 64c12-26 22-34 42-38"/><circle cx="70" cy="26" r="4"/>' },
-    'Computer Science': { bg: '#fdf0e4', fg: '#b25000', path: '<rect x="18" y="18" width="26" height="26" rx="6"/><rect x="52" y="52" width="26" height="26" rx="6"/><path d="M44 31h20a8 8 0 0 1 8 8v13M52 65H32a8 8 0 0 1-8-8V44"/>' },
+    'Web Development': { bg: '#fdf0d5', fg: '#b45309', path: '<rect x="14" y="18" width="68" height="52" rx="8"/><path d="M14 32h68M24 25h.01M33 25h.01M38 44l-8 8 8 8M58 44l8 8-8 8"/>' },
+    'AI & ML': { bg: '#fae8d0', fg: '#9a3412', path: '<circle cx="28" cy="30" r="7"/><circle cx="68" cy="30" r="7"/><circle cx="48" cy="66" r="7"/><path d="M34 34l9 25M62 34l-9 25M35 30h26"/>' },
+    'Mathematics': { bg: '#e9edc9', fg: '#606c38', path: '<path d="M20 76V22M20 76h58M28 64c12-26 22-34 42-38"/><circle cx="70" cy="26" r="4"/>' },
+    'Computer Science': { bg: '#fef7e6', fg: '#854d0e', path: '<rect x="18" y="18" width="26" height="26" rx="6"/><rect x="52" y="52" width="26" height="26" rx="6"/><path d="M44 31h20a8 8 0 0 1 8 8v13M52 65H32a8 8 0 0 1-8-8V44"/>' },
   };
   function courseArt(course) {
     var art = ART[course.category] || ART['Computer Science'];
@@ -292,7 +292,7 @@
     var score = passwordScore(this.value);
     var fill = $('#passwordStrengthFill');
     var labels = ['Too weak', 'Weak', 'Fair', 'Good', 'Strong', 'Excellent'];
-    var colors = ['#d70015', '#d70015', '#e07b00', '#c9a100', '#248a3d', '#248a3d'];
+    var colors = ['#b42318', '#b42318', '#e07b00', '#c9a100', '#4d7c0f', '#4d7c0f'];
     fill.style.width = (score * 20) + '%';
     fill.style.background = colors[score];
     $('#passwordStrengthLabel').textContent = this.value
@@ -1059,23 +1059,23 @@
     }
     var rings = [0.25, 0.5, 0.75, 1].map(function (ring) {
       return '<polygon points="' + cats.map(function (_, i) { return point(i, R * ring); }).join(' ') +
-        '" fill="none" stroke="#e8e8ed" stroke-width="1"/>';
+        '" fill="none" stroke="#eee3cb" stroke-width="1"/>';
     }).join('');
     var spokes = cats.map(function (_, i) {
       var p = point(i, R).split(',');
-      return '<line x1="' + cx + '" y1="' + cy + '" x2="' + p[0] + '" y2="' + p[1] + '" stroke="#e8e8ed"/>';
+      return '<line x1="' + cx + '" y1="' + cy + '" x2="' + p[0] + '" y2="' + p[1] + '" stroke="#eee3cb"/>';
     }).join('');
     var labels = cats.map(function (cat, i) {
       var p = point(i, R + 26).split(',');
       return '<text x="' + p[0] + '" y="' + p[1] + '" text-anchor="middle" ' +
-        'font-size="13" font-weight="600" fill="#6e6e73">' + esc(cat) + '</text>';
+        'font-size="13" font-weight="600" fill="#857263">' + esc(cat) + '</text>';
     }).join('');
     var shape = '<polygon points="' + values.map(function (v, i) {
       return point(i, Math.max(R * v, 3));
-    }).join(' ') + '" fill="rgba(0,113,227,0.14)" stroke="#0071e3" stroke-width="2.5" stroke-linejoin="round"/>';
+    }).join(' ') + '" fill="rgba(180,83,9,0.14)" stroke="#b45309" stroke-width="2.5" stroke-linejoin="round"/>';
     var dots = values.map(function (v, i) {
       var p = point(i, Math.max(R * v, 3)).split(',');
-      return '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="4" fill="#0071e3"/>';
+      return '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="4" fill="#b45309"/>';
     }).join('');
     $('#radarChart').innerHTML =
       '<svg class="chart-svg" viewBox="0 0 420 340" role="img" aria-label="Mastery radar chart">' +
@@ -1096,13 +1096,13 @@
       var h = d.xp ? Math.max((d.xp / max) * (H - 70), 8) : 5;
       var x = i * bw + bw * 0.24, y = base - h;
       return '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + (bw * 0.52).toFixed(1) +
-        '" height="' + h.toFixed(1) + '" rx="6" fill="' + (d.xp ? '#0071e3' : '#e8e8ed') + '"/>' +
-        (d.xp ? '<text x="' + (i * bw + bw / 2) + '" y="' + (y - 8) + '" text-anchor="middle" font-size="12" font-weight="600" fill="#1d1d1f">' + d.xp + '</text>' : '') +
-        '<text x="' + (i * bw + bw / 2) + '" y="' + (H - 12) + '" text-anchor="middle" font-size="12" fill="#6e6e73">' + esc(d.label) + '</text>';
+        '" height="' + h.toFixed(1) + '" rx="6" fill="' + (d.xp ? '#b45309' : '#eee3cb') + '"/>' +
+        (d.xp ? '<text x="' + (i * bw + bw / 2) + '" y="' + (y - 8) + '" text-anchor="middle" font-size="12" font-weight="600" fill="#2b2118">' + d.xp + '</text>' : '') +
+        '<text x="' + (i * bw + bw / 2) + '" y="' + (H - 12) + '" text-anchor="middle" font-size="12" fill="#857263">' + esc(d.label) + '</text>';
     }).join('');
     $('#weekChart').innerHTML =
       '<svg class="chart-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="XP earned in the last seven days">' +
-      '<line x1="0" y1="' + base + '" x2="' + W + '" y2="' + base + '" stroke="#d2d2d7"/>' + bars + '</svg>';
+      '<line x1="0" y1="' + base + '" x2="' + W + '" y2="' + base + '" stroke="#e3d5b8"/>' + bars + '</svg>';
   }
   $('#resetDemoBtn').addEventListener('click', function () {
     state = freshState();
