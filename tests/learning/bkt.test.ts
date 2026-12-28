@@ -89,6 +89,33 @@ suite('bkt: update rule', () => {
       updateBkt(createBktState(), true, { ...DEFAULT_BKT_PARAMS, pGuess: 0.8, pSlip: 0.4 })
     )
   })
+
+  test('corrupt incoming states are rejected instead of silently propagating', () => {
+    // Regression: updateBkt used to accept any pLearned — NaN came back
+    // as NaN, and predictCorrect on pLearned = 1.5 returned 1.25, a
+    // "probability" greater than one. States arrive from persisted JSON
+    // and API payloads, so the boundary must fail loudly.
+    for (const pLearned of [NaN, Infinity, -Infinity, 1.5, -0.2]) {
+      const bad = { pLearned, opportunities: 3, correctCount: 1 }
+      throws(() => updateBkt(bad, true), `updateBkt accepted pLearned=${pLearned}`)
+      throws(() => updateBkt(bad, false), `updateBkt accepted pLearned=${pLearned}`)
+      throws(() => predictCorrect(bad), `predictCorrect accepted pLearned=${pLearned}`)
+    }
+    throws(() => updateBkt({ pLearned: 0.5, opportunities: -1, correctCount: 0 }, true))
+    throws(() => predictCorrect({ pLearned: 0.5, opportunities: 0, correctCount: NaN }))
+  })
+
+  test('boundary states pLearned = 0 and pLearned = 1 remain valid', () => {
+    const zero = { pLearned: 0, opportunities: 0, correctCount: 0 }
+    const one = { pLearned: 1, opportunities: 9, correctCount: 9 }
+    approx(predictCorrect(zero), DEFAULT_BKT_PARAMS.pGuess)
+    approx(predictCorrect(one), 1 - DEFAULT_BKT_PARAMS.pSlip)
+    isInRange(updateBkt(zero, false).pLearned, 0, 1)
+    isInRange(updateBkt(one, true).pLearned, 0, 1)
+    // A slip from certain knowledge is strong evidence but the learning
+    // step still applies; the result must stay a probability.
+    isInRange(updateBkt(one, false).pLearned, 0, 1)
+  })
 })
 
 suite('bkt: parameter fitting', () => {
@@ -121,5 +148,34 @@ suite('bkt: parameter fitting', () => {
   test('fitting rejects empty input', () => {
     throws(() => fitBktParams([]))
     throws(() => fitBktParams([[], []]))
+  })
+
+  test('degenerate all-correct data fits but warns the parameters are unidentifiable', () => {
+    // Regression: the grid MLE for zero-variance data runs to a corner
+    // of the grid (max pInit/pTransit/pGuess, min pSlip) and used to be
+    // returned silently, looking like a calibration. It must be flagged.
+    const sequences = Array.from({ length: 30 }, () => [true, true, true, true, true])
+    const fit = fitBktParams(sequences)
+    ok(Number.isFinite(fit.logLikelihood))
+    ok(fit.warning !== undefined && fit.warning.includes('not identifiable'), JSON.stringify(fit))
+    equal(fit.sequencesUsed, 30)
+    equal(fit.responsesUsed, 150)
+  })
+
+  test('degenerate all-wrong data fits but warns the parameters are unidentifiable', () => {
+    const sequences = Array.from({ length: 30 }, () => [false, false, false, false])
+    const fit = fitBktParams(sequences)
+    ok(Number.isFinite(fit.logLikelihood))
+    ok(fit.warning !== undefined && fit.warning.includes('not identifiable'))
+  })
+
+  test('mixed data fits without a degeneracy warning', () => {
+    const sequences = [
+      [true, false, true, true],
+      [false, false, true, true],
+      [true, true, true, false],
+    ]
+    const fit = fitBktParams(sequences)
+    equal(fit.warning, undefined)
   })
 })
