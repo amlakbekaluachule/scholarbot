@@ -82,6 +82,40 @@ suite('srs: interval progression', () => {
     equal(card.intervalDays, 365)
   })
 
+  test('a 500-review perfect streak stays bounded: interval, ease and dueAt never blow up', () => {
+    // Scrutiny regression for interval overflow on long streaks: the
+    // geometric growth round(prev * ease) must be tamed by the cap on
+    // every single step, not just eventually.
+    let card = createCard(T0)
+    let previousDue = card.dueAt
+    for (let i = 0; i < 500; i++) {
+      card = reviewCard(card, 5, card.dueAt)
+      isInRange(card.intervalDays, 1, 365)
+      isInRange(card.easeFactor, MIN_EASE, MAX_EASE)
+      ok(Number.isFinite(card.dueAt) && card.dueAt > previousDue, 'dueAt must advance finitely')
+      previousDue = card.dueAt
+    }
+    equal(card.intervalDays, 365)
+    equal(card.repetitions, 500)
+  })
+
+  test('an inconsistent state (repetitions >= 2, interval 0) cannot collapse the interval', () => {
+    // Regression: round(0 * ease) floored at 1 day, so a mature card
+    // with a corrupt interval restarted from scratch despite passing.
+    // The rep>=3 product is now floored at the second interval.
+    const corrupt: CardState = {
+      ...createCard(T0),
+      status: 'review',
+      repetitions: 5,
+      intervalDays: 0,
+      totalReviews: 9,
+      lastReviewedAt: T0,
+    }
+    const next = reviewCard(corrupt, 4, T0 + DAY_MS)
+    equal(next.repetitions, 6)
+    ok(next.intervalDays >= 6, `interval collapsed to ${next.intervalDays}`)
+  })
+
   test('failing a review card is a lapse: reps reset, 1-day relearn', () => {
     let card = createCard(T0)
     card = reviewCard(card, 4, T0)

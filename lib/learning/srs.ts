@@ -120,7 +120,16 @@ export function reviewCard(state: CardState, grade: Grade, now: number): CardSta
     repetitions = state.repetitions + 1
     if (repetitions === 1) intervalDays = FIRST_INTERVAL_DAYS
     else if (repetitions === 2) intervalDays = SECOND_INTERVAL_DAYS
-    else intervalDays = Math.round(state.intervalDays * easeFactor)
+    // Floored at the second interval: a card on its third-plus pass has
+    // by construction already waited SECOND_INTERVAL_DAYS once, so a
+    // smaller product can only come from an inconsistent incoming
+    // state (e.g. repetitions >= 2 with intervalDays = 0, which states
+    // deserialised from storage or API payloads can carry). Without
+    // the floor such a card collapsed to a 1-day interval despite its
+    // passing streak. The floor never binds on states produced by
+    // reviewCard itself (round(6 * 1.3) = 8 is the smallest in-flow
+    // product), and the cap below still bounds long streaks.
+    else intervalDays = Math.max(SECOND_INTERVAL_DAYS, Math.round(state.intervalDays * easeFactor))
     intervalDays = Math.min(MAX_INTERVAL_DAYS, Math.max(1, intervalDays))
     status = repetitions >= 2 ? 'review' : 'learning'
   }
