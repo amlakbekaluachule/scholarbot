@@ -46,10 +46,11 @@ export interface GroundedOptions {
   topK?: number
   ranker?: RankerName
   /**
-   * Minimum fraction of the question's content terms that the best chunk
-   * must match for the engine to answer at all. Default 0.34 — a question
-   * sharing only one stray word with the material gets an abstention, not
-   * a confident quote about something else.
+   * Minimum fraction of the question's content terms that the
+   * best-covering chunk among the retrieved results must match for the
+   * engine to answer at all. Default 0.34 — a question sharing only one
+   * stray word with the material gets an abstention, not a confident
+   * quote about something else. Must be a finite number in [0, 1].
    */
   minTermCoverage?: number
 }
@@ -101,6 +102,13 @@ export function answerWithCitations(
   const topK = options.topK ?? 3
   const ranker = options.ranker ?? 'bm25'
   const minCoverage = options.minTermCoverage ?? 0.34
+  // Validate the threshold: NaN used to slip through every comparison
+  // (coverage < NaN is always false) and silently disable abstention,
+  // and values outside [0, 1] made the check always-abstain or
+  // never-abstain. Fail loudly instead of answering on a broken rule.
+  if (!Number.isFinite(minCoverage) || minCoverage < 0 || minCoverage > 1) {
+    throw new Error(`minTermCoverage must be a finite number in [0, 1], got ${minCoverage}`)
+  }
 
   const queryTerms = new Set(contentTokens(question))
   const results = index.search(question, { topK, ranker })
@@ -117,7 +125,13 @@ export function answerWithCitations(
     }
   }
 
-  const coverage = results[0].matchedTerms.length / queryTerms.size
+  // Coverage is judged on the best-covering retrieved chunk, not only
+  // on the top-ranked one: BM25 rewards term frequency, so a short
+  // repetitive chunk matching a single rare term can outrank a chunk
+  // that matches most of the question — judging coverage on rank 1
+  // alone abstained even when the material plainly covered the topic.
+  const coverage =
+    Math.max(...results.map((r) => r.matchedTerms.length)) / queryTerms.size
   if (coverage < minCoverage) {
     return {
       abstained: true,

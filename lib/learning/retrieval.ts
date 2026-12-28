@@ -63,12 +63,39 @@ export class SearchIndex {
   }
 
   private indexChunk(chunk: Chunk): void {
-    const tokens = contentTokens(chunk.text)
+    // Chunk ids come from chunkDocument as `<docId>#<index>`, which is
+    // unique only within one addDocument call. Two collisions used to
+    // corrupt the index silently:
+    //  - adding the same document twice produced two chunks with one
+    //    id, so a grounded answer cited the same chunk as both [1]
+    //    and [2], and df/avgdl double-counted it;
+    //  - reusing a docId for different text made chunkById return the
+    //    *second* document's chunk under the first one's id, breaking
+    //    citation lookup.
+    // Exact duplicates (same id, text and section) are now skipped;
+    // same id with different content is disambiguated with a `~n`
+    // suffix, keeping the first occurrence's id stable for citations
+    // already in the wild.
+    let candidate = chunk
+    let suffix = 2
+    while (this.byId.has(candidate.id)) {
+      const prior = this.byId.get(candidate.id)!
+      if (
+        prior.chunk.text === chunk.text &&
+        prior.chunk.section === chunk.section &&
+        prior.chunk.docId === chunk.docId
+      ) {
+        return // exact duplicate — already indexed
+      }
+      candidate = { ...chunk, id: `${chunk.id}~${suffix}` }
+      suffix += 1
+    }
+    const tokens = contentTokens(candidate.text)
     const tf = new Map<string, number>()
     for (const token of tokens) tf.set(token, (tf.get(token) || 0) + 1)
-    const indexed: IndexedChunk = { chunk, tf, length: tokens.length }
+    const indexed: IndexedChunk = { chunk: candidate, tf, length: tokens.length }
     this.chunks.push(indexed)
-    this.byId.set(chunk.id, indexed)
+    this.byId.set(candidate.id, indexed)
     this.totalLength += tokens.length
     for (const term of tf.keys()) {
       this.docFrequency.set(term, (this.docFrequency.get(term) || 0) + 1)
@@ -142,7 +169,11 @@ export class SearchIndex {
    * one matched query term) are returned, best first, capped at `topK`.
    */
   search(query: string, options: { topK?: number; ranker?: RankerName } = {}): SearchResult[] {
-    const topK = options.topK ?? 5
+    // Clamp topK: a negative value used to reach slice() untouched,
+    // where slice(0, -1) means "all but the last result" — the opposite
+    // of what a caller passing topK <= 0 can have meant.
+    const rawTopK = options.topK ?? 5
+    const topK = Number.isFinite(rawTopK) ? Math.max(0, Math.floor(rawTopK)) : 5
     const ranker = options.ranker ?? 'bm25'
     const queryTerms = [...new Set(contentTokens(query))]
     if (queryTerms.length === 0 || this.chunks.length === 0) return []
