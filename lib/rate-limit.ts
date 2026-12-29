@@ -41,29 +41,42 @@ export interface RateLimitStore {
   hit(key: string, windowMs: number, now: number): Promise<RateLimitHit>
 }
 
+interface Bucket {
+  /** Window of the rule that owns this bucket (keys are rule-prefixed). */
+  windowMs: number
+  stamps: number[]
+}
+
 /** Sliding-window in-memory store with opportunistic cleanup. */
 export class MemoryRateLimitStore implements RateLimitStore {
-  private buckets = new Map<string, number[]>()
+  private buckets = new Map<string, Bucket>()
   private lastSweep = 0
 
   async hit(key: string, windowMs: number, now: number): Promise<RateLimitHit> {
     const cutoff = now - windowMs
-    const stamps = (this.buckets.get(key) ?? []).filter((t) => t > cutoff)
-    stamps.push(now)
-    this.buckets.set(key, stamps)
+    const bucket = this.buckets.get(key) ?? { windowMs, stamps: [] }
+    bucket.windowMs = windowMs
+    bucket.stamps = bucket.stamps.filter((t) => t > cutoff)
+    bucket.stamps.push(now)
+    this.buckets.set(key, bucket)
 
     // Sweep at most once a minute so a flood of distinct keys (e.g. many
-    // IPs) cannot grow the map without bound.
+    // IPs) cannot grow the map without bound. Each bucket is pruned
+    // against *its own* window: rules sharing this store have very
+    // different windows (learning 60s, auth 10 minutes), and pruning a
+    // long-window bucket with a short-window hit's cutoff would
+    // silently reset its count — one learning-endpoint request a
+    // minute apart would keep wiping the credential-stuffing budget.
     if (now - this.lastSweep > 60_000) {
       this.lastSweep = now
       for (const [k, v] of this.buckets) {
-        const fresh = v.filter((t) => t > cutoff)
+        const fresh = v.stamps.filter((t) => t > now - v.windowMs)
         if (fresh.length === 0) this.buckets.delete(k)
-        else this.buckets.set(k, fresh)
+        else v.stamps = fresh
       }
     }
 
-    return { count: stamps.length, resetAt: stamps[0] + windowMs }
+    return { count: bucket.stamps.length, resetAt: bucket.stamps[0] + windowMs }
   }
 }
 
