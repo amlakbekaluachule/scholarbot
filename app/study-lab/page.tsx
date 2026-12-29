@@ -19,6 +19,9 @@ import {
   gradeFromOutcome,
   createBktState,
   updateBkt,
+  predictCorrect,
+  demoCalibration,
+  applyPlatt,
   recommendNext,
   blockedConcepts,
   isConceptMastered,
@@ -55,6 +58,14 @@ import {
  */
 
 const graph = sampleGraph()
+
+/**
+ * Platt-scaling calibration fitted once on a synthetic held-out response
+ * set (see lib/learning/calibration.ts). The Mastery tab shows both the
+ * raw BKT probability and its calibrated counterpart; the fit is labelled
+ * synthetic in the UI — a deployment would fit on real held-out responses.
+ */
+const calibration = demoCalibration(42)
 
 export default function StudyLabPage() {
   const [lab, setLab] = useState<StudyLabState>(emptyStudyLabState)
@@ -378,7 +389,19 @@ function MasteryTab({
             <div>
               <p className="text-sm text-muted-foreground">
                 {graph.getConcept(conceptId).title} · mastery estimate{' '}
-                {Math.round((lab.mastery[conceptId]?.pLearned ?? 0) * 100)}%
+                {Math.round((lab.mastery[conceptId]?.pLearned ?? 0) * 100)}% · chance
+                your next answer is correct:{' '}
+                {Math.round(
+                  predictCorrect(lab.mastery[conceptId] ?? createBktState()) * 100
+                )}
+                % raw,{' '}
+                {Math.round(
+                  applyPlatt(
+                    calibration.model,
+                    predictCorrect(lab.mastery[conceptId] ?? createBktState())
+                  ) * 100
+                )}
+                % calibrated
               </p>
               <p className="text-xl font-medium mt-2">{question.question}</p>
               <div className="grid gap-2 mt-6">
@@ -434,6 +457,14 @@ function MasteryTab({
           <p className="text-xs text-muted-foreground">
             Locked concepts unlock when their prerequisites reach 95% estimated
             mastery (Bayesian Knowledge Tracing).
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Probabilities are Platt-calibrated: on a held-out synthetic response
+            set, expected calibration error drops from{' '}
+            {Math.round(calibration.eceBefore * 1000) / 10}% to{' '}
+            {Math.round(calibration.eceAfter * 1000) / 10}% after scaling. The
+            concept check shows raw and calibrated next-answer probabilities side
+            by side.
           </p>
         </CardContent>
       </Card>
