@@ -32,6 +32,8 @@ import {
   topicAccuracy,
   misconceptionClusters,
   generateStudyPlan,
+  optimizeStudyPlan,
+  topicsFromMastery,
   loadStudyLabState,
   saveStudyLabState,
   emptyStudyLabState,
@@ -581,6 +583,89 @@ function MasteryTab({
   )
 }
 
+/* ----------------------------- Optimizer ------------------------------ */
+
+function OptimizerCard({ lab }: { lab: StudyLabState }) {
+  const [budget, setBudget] = useState(120)
+  const [weights, setWeights] = useState<Record<string, number>>({})
+
+  const conceptIds = graph.conceptIds()
+  const effectiveWeights: Record<string, number> = {}
+  const titles: Record<string, string> = {}
+  for (const id of conceptIds) {
+    effectiveWeights[id] = weights[id] ?? 1
+    titles[id] = graph.getConcept(id).title
+  }
+  const topics = topicsFromMastery(lab.mastery, effectiveWeights, titles)
+  const plan = optimizeStudyPlan(topics, Number.isFinite(budget) ? Math.max(0, budget) : 0)
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-lg">Exam-weighted plan optimizer</CardTitle>
+      </CardHeader>
+      <CardContent className="text-sm space-y-4">
+        <p className="text-muted-foreground">
+          Given a time budget, minutes are allocated greedily to whichever
+          topic currently offers the highest exam-weight × expected mastery
+          gain (mastery gains diminish as a topic approaches 100%, so weak
+          heavy topics are funded first and funding tapers as they improve).
+          Set each topic&apos;s exam weight and the total budget:
+        </p>
+        <div className="flex flex-wrap gap-4 items-end">
+          <label className="space-y-1">
+            <span className="block text-xs text-muted-foreground">Total budget (minutes)</span>
+            <Input
+              type="number"
+              min={0}
+              className="w-32"
+              value={budget}
+              onChange={(e) => setBudget(Number(e.target.value))}
+            />
+          </label>
+          {conceptIds.map((id) => (
+            <label key={id} className="space-y-1">
+              <span className="block text-xs text-muted-foreground">
+                {titles[id]} weight
+              </span>
+              <Input
+                type="number"
+                min={0}
+                className="w-20"
+                value={effectiveWeights[id]}
+                onChange={(e) =>
+                  setWeights((prev) => ({ ...prev, [id]: Math.max(0, Number(e.target.value) || 0) }))
+                }
+              />
+            </label>
+          ))}
+        </div>
+        {plan.allocations.length === 0 ? (
+          <p className="text-muted-foreground">{plan.rationale[0]}</p>
+        ) : (
+          <div className="space-y-3">
+            {plan.allocations.map((a) => (
+              <div key={a.concept} className="border rounded-md p-3">
+                <p className="font-medium">
+                  {a.title ?? a.concept} · {a.minutes} min · sessions of{' '}
+                  {a.sessions.join(' + ')} min · expected mastery gain +
+                  {Math.round(a.expectedMasteryGain * 100)}%
+                </p>
+                <p className="text-muted-foreground mt-1">{a.rationale}</p>
+              </div>
+            ))}
+            <ul className="list-disc ml-5 text-muted-foreground space-y-1">
+              {plan.rationale.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
 /* -------------------------------- Plan -------------------------------- */
 
 function PlanTab({
@@ -604,6 +689,7 @@ function PlanTab({
 
   return (
     <div className="grid gap-6 mt-4">
+      <OptimizerCard lab={lab} />
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">Your study plan</CardTitle>

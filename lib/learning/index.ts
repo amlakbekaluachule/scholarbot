@@ -18,6 +18,8 @@
  *   retrieval    BM25 / TF-IDF passage retrieval with score explanations
  *   grounded     citation-grounded offline answers (with abstention)
  *   analytics    topic accuracy, misconception clusters, study plans
+ *   optimizer    exam-weighted time allocation (greedy marginal gain
+ *                over a diminishing-returns mastery model)
  *   remediation  misconception-driven remediation paths over the
  *                prerequisite graph (prerequisites, target, re-check)
  *   curriculum   labelled sample content the Study Lab runs on
@@ -36,6 +38,7 @@ export * from './ingest'
 export * from './retrieval'
 export * from './grounded'
 export * from './analytics'
+export * from './optimizer'
 export * from './remediation'
 export * from './curriculum'
 export * from './store'

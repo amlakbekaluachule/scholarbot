@@ -20,6 +20,7 @@ import './learning/graph.test'
 import './learning/retrieval.test'
 import './learning/grounded.test'
 import './learning/analytics.test'
+import './learning/optimizer.test'
 import './learning/remediation.test'
 
 runAll()
