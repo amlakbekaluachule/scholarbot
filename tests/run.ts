@@ -24,6 +24,7 @@ import './learning/optimizer.test'
 import './learning/remediation.test'
 import './learning/transfer.test'
 import './learning/payload.test'
+import './learning/store.test'
 import './rate-limit.test'
 
 runAll()
