@@ -19,6 +19,12 @@ import {
   misconceptionClusters,
   generateStudyPlan,
   SAMPLE_MATERIAL,
+  isCardState,
+  isBktState,
+  isMasteryMap,
+  isCardList,
+  isReviewLogList,
+  isResponseRecordList,
   type CardState,
   type Grade,
   type BktState,
@@ -51,13 +57,17 @@ import {
  * Errors are 400 with `{ error }` — never a stack trace.
  *
  * Validation: the engine functions trust their inputs (they are a
- * library), so this boundary checks the shapes it casts — card and BKT
- * states must carry finite numbers in range, `documents` must be an
- * array of {docId, text} within size bounds, and the plan horizon is
- * clamped (an unbounded `days` used to size an array allocation
- * directly from the request body). Malformed payloads get a 400 with a
- * specific message rather than a NaN-filled 200. Rate limiting uses
- * the dedicated learning bucket, not the paid-AI bucket.
+ * library), so this boundary checks the shapes it casts with the
+ * shared guards in `lib/learning/payload` — card and BKT states must
+ * satisfy the engine's own invariants (status a real CardStatus, ease
+ * and interval inside the ranges reviewCard can produce, counters
+ * non-negative integers that do not invert), the deck's review log is
+ * validated entry by entry, `documents` must be an array of
+ * {docId, text} within size bounds, and the plan horizon is clamped
+ * (an unbounded `days` used to size an array allocation directly from
+ * the request body). Malformed payloads get a 400 with a specific
+ * message rather than a NaN-filled 200. Rate limiting uses the
+ * dedicated learning bucket, not the paid-AI bucket.
  */
 
 export const dynamic = 'force-dynamic'
@@ -73,69 +83,6 @@ function badRequest(message: string) {
 
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
-}
-
-function isCardState(value: unknown): value is CardState {
-  if (typeof value !== 'object' || value === null) return false
-  const c = value as Record<string, unknown>
-  return (
-    isFiniteNumber(c.easeFactor) &&
-    isFiniteNumber(c.intervalDays) &&
-    isFiniteNumber(c.repetitions) &&
-    isFiniteNumber(c.lapses) &&
-    isFiniteNumber(c.totalReviews) &&
-    isFiniteNumber(c.correctReviews) &&
-    isFiniteNumber(c.createdAt) &&
-    isFiniteNumber(c.dueAt) &&
-    (c.lastReviewedAt === null || isFiniteNumber(c.lastReviewedAt)) &&
-    typeof c.status === 'string'
-  )
-}
-
-function isBktState(value: unknown): value is BktState {
-  if (typeof value !== 'object' || value === null) return false
-  const s = value as Record<string, unknown>
-  return (
-    isFiniteNumber(s.pLearned) &&
-    s.pLearned >= 0 &&
-    s.pLearned <= 1 &&
-    isFiniteNumber(s.opportunities) &&
-    isFiniteNumber(s.correctCount)
-  )
-}
-
-function isMasteryMap(value: unknown): value is Record<string, BktState> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
-  return Object.values(value).every((v) => v === null || v === undefined || isBktState(v))
-}
-
-function isCardList(
-  value: unknown
-): value is { id: string; state: CardState }[] {
-  return (
-    Array.isArray(value) &&
-    value.every(
-      (entry) =>
-        typeof entry === 'object' &&
-        entry !== null &&
-        typeof (entry as { id?: unknown }).id === 'string' &&
-        isCardState((entry as { state?: unknown }).state)
-    )
-  )
-}
-
-function isRecordList(value: unknown): value is ResponseRecord[] {
-  return (
-    Array.isArray(value) &&
-    value.every(
-      (entry) =>
-        typeof entry === 'object' &&
-        entry !== null &&
-        typeof (entry as { concept?: unknown }).concept === 'string' &&
-        typeof (entry as { correct?: unknown }).correct === 'boolean' &&
-        isFiniteNumber((entry as { timestamp?: unknown }).timestamp)
-    )
-  )
 }
 
 /** Clamp a numeric option into [min, max]; non-numbers get the fallback. */
@@ -200,6 +147,18 @@ export async function POST(request: Request) {
       }
 
       case 'quiz': {
+        if (body.text !== undefined && typeof body.text !== 'string') {
+          return badRequest('`text` must be a string.')
+        }
+        if (
+          typeof body.text === 'string' &&
+          body.text.length > MAX_DOCUMENT_CHARS
+        ) {
+          return badRequest(`\`text\` must be at most ${MAX_DOCUMENT_CHARS} characters.`)
+        }
+        if (body.seed !== undefined && !isFiniteNumber(body.seed)) {
+          return badRequest('`seed` must be a finite number.')
+        }
         const text = typeof body.text === 'string' && body.text.trim() ? body.text : SAMPLE_MATERIAL
         const items = generateQuiz(text, {
           seed: typeof body.seed === 'number' ? body.seed : 1,
@@ -224,8 +183,10 @@ export async function POST(request: Request) {
         if (body.cards !== undefined && !isCardList(body.cards)) {
           return badRequest('`cards` must be an array of {id, state} with valid card states.')
         }
-        if (body.log !== undefined && !Array.isArray(body.log)) {
-          return badRequest('`log` must be an array of review log entries.')
+        if (body.log !== undefined && !isReviewLogList(body.log)) {
+          return badRequest(
+            '`log` must be an array of review log entries (cardId, integer grade in [0, 5], reviewedAt, intervalBeforeDays, valid statusBefore).'
+          )
         }
         const cards = (body.cards as { id: string; state: CardState }[]) ?? []
         const log = (body.log as Parameters<typeof summarizeDeck>[1]) ?? []
@@ -264,7 +225,7 @@ export async function POST(request: Request) {
       }
 
       case 'plan': {
-        if (body.records !== undefined && !isRecordList(body.records)) {
+        if (body.records !== undefined && !isResponseRecordList(body.records)) {
           return badRequest('`records` must be an array of {concept, correct, timestamp} items.')
         }
         if (body.mastery !== undefined && !isMasteryMap(body.mastery)) {
