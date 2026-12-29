@@ -12,6 +12,8 @@ import {
   sampleGraph,
   questionsFor,
   generateQuiz,
+  generateClozeQuestions,
+  type ClozeResult,
   createCard,
   reviewCard,
   summarizeDeck,
@@ -110,6 +112,7 @@ export default function StudyLabPage() {
         <Tabs defaultValue="review" className="mt-8">
           <TabsList>
             <TabsTrigger value="review">Review</TabsTrigger>
+            <TabsTrigger value="cloze">Cloze</TabsTrigger>
             <TabsTrigger value="ask">Ask</TabsTrigger>
             <TabsTrigger value="mastery">Mastery</TabsTrigger>
             <TabsTrigger value="plan">Plan</TabsTrigger>
@@ -123,6 +126,9 @@ export default function StudyLabPage() {
               dueCount={deckStats.dueNow}
               retention={deckStats.retentionRate}
             />
+          </TabsContent>
+          <TabsContent value="cloze">
+            <ClozeTab />
           </TabsContent>
           <TabsContent value="ask">
             <AskTab />
@@ -270,6 +276,109 @@ function ReviewTab({
           </p>
         </CardContent>
       </Card>
+    </div>
+  )
+}
+
+/* ------------------------------- Cloze -------------------------------- */
+
+function ClozeTab() {
+  const [material, setMaterial] = useState(SAMPLE_MATERIAL)
+  const [result, setResult] = useState<ClozeResult | null>(null)
+  const [chosen, setChosen] = useState<Record<string, number>>({})
+
+  const generate = () => {
+    setResult(
+      generateClozeQuestions([{ id: 'my-notes', title: 'My notes', text: material }], {
+        seed: 7,
+      })
+    )
+    setChosen({})
+  }
+
+  const filtered = result
+    ? result.stats.badSentenceLength +
+      result.stats.termRepeatedInSentence +
+      result.stats.duplicatePrompt +
+      result.stats.insufficientDistractors +
+      result.stats.perTermCap
+    : 0
+
+  return (
+    <div className="grid gap-6 mt-4">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Cloze questions from your notes</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <p className="text-sm text-muted-foreground mb-3">
+            Paste study notes below. The generator discovers the key terms
+            (defined, emphasised, or repeated phrases), blanks them out of
+            their own sentences, and builds distractors from the same
+            document&apos;s other key terms. Sentences that would leak the
+            answer, repeat a question, or lack plausible distractors are
+            filtered out — the counts below say how many and why.
+          </p>
+          <textarea
+            className="w-full min-h-40 rounded-md border bg-background p-3 text-sm"
+            value={material}
+            onChange={(e) => setMaterial(e.target.value)}
+            aria-label="Notes for cloze generation"
+          />
+          <div className="flex gap-2 mt-4 items-center">
+            <Button onClick={generate}>Generate questions</Button>
+            {result && (
+              <p className="text-sm text-muted-foreground">
+                {result.questions.length} questions from {result.keyTerms.length} key
+                terms · {filtered} candidates filtered by the quality rules
+              </p>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {result && result.questions.length === 0 && (
+        <Card>
+          <CardContent className="pt-6 text-sm text-muted-foreground">
+            No questions survived the quality filters for this text. Notes
+            generate more questions when they define terms explicitly
+            (&quot;X is the process that…&quot;), emphasise them with **bold**,
+            or repeat key phrases across several sentences.
+          </CardContent>
+        </Card>
+      )}
+
+      {result?.questions.map((q) => {
+        const picked = chosen[q.id]
+        return (
+          <Card key={q.id}>
+            <CardHeader>
+              <CardTitle className="text-base font-medium">{q.prompt}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {q.choices.map((choice, i) => (
+                  <Button
+                    key={choice}
+                    variant={picked === i ? (i === q.answerIndex ? 'default' : 'destructive') : 'outline'}
+                    onClick={() => setChosen((prev) => ({ ...prev, [q.id]: i }))}
+                  >
+                    {choice}
+                  </Button>
+                ))}
+              </div>
+              {picked !== undefined && (
+                <p className="mt-4 text-sm">
+                  {picked === q.answerIndex
+                    ? 'Correct.'
+                    : `Not quite — the answer is ${q.answer}.`}{' '}
+                  <span className="text-muted-foreground">Source: “{q.source}”</span>
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        )
+      })}
     </div>
   )
 }

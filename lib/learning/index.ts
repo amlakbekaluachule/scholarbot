@@ -6,6 +6,8 @@
  *                + fitted power-law forgetting model that can pull
  *                reviews earlier for fast-forgetting learners
  *   quiz         extractive flashcard/cloze/MCQ generation from study text
+ *   cloze        cloze generation from arbitrary notes: key-term
+ *                discovery, same-document distractors, quality filters
  *   bkt          Bayesian Knowledge Tracing (+ parameter fitting)
  *   calibration  Platt scaling of BKT probabilities (ECE before/after)
  *   irt          Item Response Theory (1PL/Rasch): ability + difficulty
@@ -24,6 +26,7 @@
 
 export * from './srs'
 export * from './quiz'
+export * from './cloze'
 export * from './bkt'
 export * from './calibration'
 export * from './irt'

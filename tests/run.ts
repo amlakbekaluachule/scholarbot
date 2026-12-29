@@ -12,6 +12,7 @@ import { runAll } from './harness'
 
 import './learning/srs.test'
 import './learning/quiz.test'
+import './learning/cloze.test'
 import './learning/bkt.test'
 import './learning/calibration.test'
 import './learning/irt.test'
