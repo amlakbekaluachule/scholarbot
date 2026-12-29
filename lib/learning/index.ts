@@ -26,6 +26,8 @@
  *                across decks/courses, with per-deck staleness flags
  *   curriculum   labelled sample content the Study Lab runs on
  *   store        versioned browser persistence for Study Lab state
+ *   payload      boundary validation for engine payloads entering from
+ *                the API or from persisted storage
  */
 
 export * from './srs'
@@ -45,4 +47,5 @@ export * from './remediation'
 export * from './transfer'
 export * from './curriculum'
 export * from './store'
+export * from './payload'
 export * from './text-utils'

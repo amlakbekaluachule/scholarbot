@@ -23,6 +23,7 @@ import './learning/analytics.test'
 import './learning/optimizer.test'
 import './learning/remediation.test'
 import './learning/transfer.test'
+import './learning/payload.test'
 import './rate-limit.test'
 
 runAll()
