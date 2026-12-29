@@ -34,6 +34,9 @@ import {
   generateStudyPlan,
   optimizeStudyPlan,
   topicsFromMastery,
+  buildTransferReport,
+  DAY_MS,
+  type DeckConceptEvidence,
   loadStudyLabState,
   saveStudyLabState,
   emptyStudyLabState,
@@ -136,7 +139,10 @@ export default function StudyLabPage() {
             <AskTab />
           </TabsContent>
           <TabsContent value="mastery">
-            <MasteryTab lab={lab} setLab={setLab} />
+            <div className="space-y-6">
+              <MasteryTab lab={lab} setLab={setLab} />
+              <TransferCard lab={lab} />
+            </div>
           </TabsContent>
           <TabsContent value="plan">
             <PlanTab lab={lab} cardEntries={cardEntries} />
@@ -580,6 +586,101 @@ function MasteryTab({
         </CardContent>
       </Card>
     </div>
+  )
+}
+
+/* ------------------------------ Transfer ------------------------------ */
+
+function TransferCard({ lab }: { lab: StudyLabState }) {
+  const now = Date.now()
+  const evidence: DeckConceptEvidence[] = []
+
+  // Deck 1 is real: this lab's own concept-check history, per concept.
+  for (const id of graph.conceptIds()) {
+    const records = lab.records.filter((r) => r.concept === id)
+    if (records.length === 0) continue
+    evidence.push({
+      deckId: 'study-lab',
+      deckTitle: 'Study Lab checks',
+      concept: graph.getConcept(id).title,
+      attempts: records.length,
+      correct: records.filter((r) => r.correct).length,
+      lastSeenAt: Math.max(...records.map((r) => r.timestamp)),
+      pLearned: lab.mastery[id]?.pLearned,
+    })
+  }
+  // Deck 2 is labelled sample data: a second course whose decks share two
+  // concepts with this curriculum, so the aggregation has something to
+  // aggregate even before the learner has answered a single check.
+  evidence.push(
+    {
+      deckId: 'honors-bio',
+      deckTitle: 'Honors Biology (sample)',
+      concept: 'Photosynthesis',
+      attempts: 6,
+      correct: 5,
+      lastSeenAt: now - 30 * DAY_MS,
+      pLearned: 0.77,
+    },
+    {
+      deckId: 'honors-bio',
+      deckTitle: 'Honors Biology (sample)',
+      concept: 'Cellular Respiration',
+      attempts: 8,
+      correct: 6,
+      lastSeenAt: now - 26 * DAY_MS,
+    },
+    {
+      deckId: 'honors-bio',
+      deckTitle: 'Honors Biology (sample)',
+      concept: 'Enzyme Kinetics',
+      attempts: 5,
+      correct: 3,
+      lastSeenAt: now - 2 * DAY_MS,
+    }
+  )
+
+  const report = buildTransferReport(evidence, { now })
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-lg">Cross-deck transfer report</CardTitle>
+      </CardHeader>
+      <CardContent className="text-sm space-y-4">
+        <p className="text-muted-foreground">
+          Concepts that appear in more than one deck or course get one pooled
+          mastery view here, and any deck whose practice has gone stale (14+
+          days) is flagged — that is where transfer quietly fades. Your Study
+          Lab checks above feed the first deck live; the second deck is
+          labelled sample data from another course.
+        </p>
+        {report.map((view) => (
+          <div key={view.key} className="border rounded-md p-3 space-y-2">
+            <div className="flex justify-between">
+              <p className="font-medium">{view.concept}</p>
+              <span className="text-muted-foreground">
+                pooled mastery {Math.round(view.masteryEstimate * 100)}% ·{' '}
+                {view.status === 'stale-risk' ? 'stale risk' : view.status}
+              </span>
+            </div>
+            <div className="space-y-1">
+              {view.decks.map((deck) => (
+                <div key={deck.deckId} className="flex justify-between text-muted-foreground">
+                  <span>{deck.deckTitle}</span>
+                  <span>
+                    {deck.correct}/{deck.attempts} correct · last practised{' '}
+                    {deck.daysSinceSeen === 0 ? 'today' : `${deck.daysSinceSeen}d ago`}
+                    {deck.stale ? ' · stale' : ''}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <p className="text-muted-foreground">{view.summary}</p>
+          </div>
+        ))}
+      </CardContent>
+    </Card>
   )
 }
 

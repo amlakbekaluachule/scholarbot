@@ -22,6 +22,8 @@
  *                over a diminishing-returns mastery model)
  *   remediation  misconception-driven remediation paths over the
  *                prerequisite graph (prerequisites, target, re-check)
+ *   transfer     cross-deck transfer report: pooled mastery per concept
+ *                across decks/courses, with per-deck staleness flags
  *   curriculum   labelled sample content the Study Lab runs on
  *   store        versioned browser persistence for Study Lab state
  */
@@ -40,6 +42,7 @@ export * from './grounded'
 export * from './analytics'
 export * from './optimizer'
 export * from './remediation'
+export * from './transfer'
 export * from './curriculum'
 export * from './store'
 export * from './text-utils'
