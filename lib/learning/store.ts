@@ -10,11 +10,27 @@
  *
  * All functions are safe to call during server rendering: reads return
  * the empty state and writes are no-ops when `window` is unavailable.
+ *
+ * Loading sanitises: persisted JSON is outside the app's control (an
+ * older app version, a hand-edited or corrupted storage entry, another
+ * tool writing the same origin's storage), so every card, mastery
+ * state, log entry and record is checked with the same payload guards
+ * the API boundary uses (`payload.ts`) and invalid entries are dropped
+ * individually. The previous loader only checked that the top level
+ * parsed — a `cards` value of `42`, or one card with a bogus status,
+ * flowed straight into the engine and surfaced as NaN statistics or a
+ * thrown BKT error on the Study Lab page.
  */
 
 import { CardState, ReviewLogEntry } from './srs'
 import { BktState } from './bkt'
 import { ResponseRecord } from './analytics'
+import {
+  isCardState,
+  isBktState,
+  isReviewLogEntry,
+  isResponseRecord,
+} from './payload'
 
 export interface StudyLabState {
   cards: Record<string, CardState>
@@ -33,18 +49,59 @@ function isBrowser(): boolean {
   return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined'
 }
 
+function sanitizedRecord<T>(
+  value: unknown,
+  isValid: (entry: unknown) => entry is T
+): Record<string, T> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return {}
+  }
+  const out: Record<string, T> = {}
+  for (const [key, entry] of Object.entries(value)) {
+    if (isValid(entry)) out[key] = entry
+  }
+  return out
+}
+
+function sanitizedList<T>(
+  value: unknown,
+  isValid: (entry: unknown) => entry is T
+): T[] {
+  if (!Array.isArray(value)) return []
+  return value.filter(isValid)
+}
+
+/**
+ * Parse and sanitise a persisted Study Lab state. Pure (no `window`),
+ * so it is directly testable; anything unparseable yields the empty
+ * state, and invalid entries inside an otherwise valid state are
+ * dropped one by one rather than discarding the learner's whole
+ * history over a single corrupt card.
+ */
+export function parseStudyLabState(raw: string | null): StudyLabState {
+  if (!raw) return emptyStudyLabState()
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return emptyStudyLabState()
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    return emptyStudyLabState()
+  }
+  const state = parsed as Partial<StudyLabState>
+  return {
+    cards: sanitizedRecord(state.cards, isCardState),
+    log: sanitizedList(state.log, isReviewLogEntry),
+    mastery: sanitizedRecord(state.mastery, isBktState),
+    records: sanitizedList(state.records, isResponseRecord),
+  }
+}
+
 export function loadStudyLabState(): StudyLabState {
   if (!isBrowser()) return emptyStudyLabState()
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
-    if (!raw) return emptyStudyLabState()
-    const parsed = JSON.parse(raw) as Partial<StudyLabState>
-    return {
-      cards: parsed.cards ?? {},
-      log: Array.isArray(parsed.log) ? parsed.log : [],
-      mastery: parsed.mastery ?? {},
-      records: Array.isArray(parsed.records) ? parsed.records : [],
-    }
+    return parseStudyLabState(window.localStorage.getItem(STORAGE_KEY))
   } catch {
     return emptyStudyLabState()
   }
