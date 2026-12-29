@@ -22,6 +22,7 @@ import './learning/grounded.test'
 import './learning/analytics.test'
 import './learning/optimizer.test'
 import './learning/remediation.test'
+import './learning/transfer.test'
 
 runAll()
   .then((failures) => {
