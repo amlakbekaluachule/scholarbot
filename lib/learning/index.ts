@@ -7,6 +7,7 @@
  *                reviews earlier for fast-forgetting learners
  *   quiz         extractive flashcard/cloze/MCQ generation from study text
  *   bkt          Bayesian Knowledge Tracing (+ parameter fitting)
+ *   calibration  Platt scaling of BKT probabilities (ECE before/after)
  *   irt          Item Response Theory (1PL/Rasch): ability + difficulty
  *                on one scale, joint estimation, standard errors
  *   graph        concept knowledge graph (prerequisite structure)
@@ -24,6 +25,7 @@
 export * from './srs'
 export * from './quiz'
 export * from './bkt'
+export * from './calibration'
 export * from './irt'
 export * from './graph'
 export * from './recommender'
